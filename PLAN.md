@@ -1,161 +1,345 @@
-# BackTunes — attack plan
+# BackTunes — build plan
 
-A virtual group synthesizer. 70+ people in a room tap dots on a shared board from
-their phones, and the room hears one coherent piece of background music instead of chaos.
+A virtual group synthesizer. 70+ people in a room tap dots on a shared board from their
+phones (or drop a short voice note), and the room hears one coherent piece of background
+music instead of chaos.
 
-Live at: `backtunes.burulabs.com` · Repo: `totomakes/backtunes` (public)
+- Live at: `backtunes.burulabs.com`
+- Repo: `totomakes/backtunes` (public)
+- Backend: a new Supabase project in the **Burulabs-Gen** organization
+
+This file is the single source of truth. It merges the original BackTunes plan with the
+SonicCanvas engineering notes. It is written to be executed by someone who has not seen
+the conversation that produced it.
 
 ---
 
-## 1. The core idea
+## 0. How to work on this (read first)
+
+- **Push continuously.** Small commits straight to `main`, each one deployable. Vercel
+  deploys every push. Tick the checkboxes in section 8 in the same commit as the work.
+- **Comment the math.** The harmony and scheduling code is the product; every rule in
+  sections 3–5 should be findable in the code by name.
+- **Phase order is fixed.** Do not start multiplayer before Phase 1's chaos test passes.
+  If it doesn't sound good alone, networking won't fix it.
+- **No native browser dialogs** (`alert`, `confirm`, `prompt`) — all UI is in-app.
+- **Never commit secrets.** Only the Supabase URL and publishable (anon) key reach the
+  client; everything else lives in Vercel env vars.
+- **Verify in a browser** before calling a phase done — at phone width (375 px) for the
+  phone board and at desktop/projector width for the Stage.
+
+---
+
+## 1. Product in one page
+
+### The core idea
 
 **Nobody plays notes. Everybody places dots. The math picks the notes.**
 
-A dot is not "C# at 440 Hz". A dot is *"step 7, height 3"*. The engine decides what
-pitch height 3 means *right now*, based on the key, the scale and the chord of the
-current bar. That single decision is what makes 70 random inputs sound good:
-there is no wrong note available to tap.
+A dot is not "C♯ at 440 Hz". A dot is *"step 7, row 3"*. The engine decides what pitch
+row 3 means *right now*, from the vibe's key and the chord of the current bar. There is
+no wrong note available to tap.
 
-### One speaker, many controllers
+### Three roles
 
-- **Stage** — one screen (laptop on the PA / projector). The only device that makes
-  sound. Runs the clock, the groove and the synths. Shows the live board and the QR.
-- **Phones** — controllers. They show the board, place dots, record voice notes.
-  They make no room sound (optional quiet preview of your own dot in headphones/speaker).
-- **Host** — the Stage operator's control panel (same device or a second phone):
-  vibe, key, tempo, mute, clear, record.
-
-Why: 70 phones can't be kept in sample-accurate sync over a venue network, and
-phone speakers sound thin. One audio engine removes the whole sync problem.
-
----
-
-## 2. The math that makes it sound nice
-
-| Problem with 70 people | Rule in the engine |
-|---|---|
-| Wrong notes | Rows are **scale degrees** of a pentatonic scale in the host's key. No semitone clashes are possible. |
-| Notes ignoring the harmony | A 4-bar **chord progression** runs underneath (e.g. vi–IV–I–V). Each bar, degrees are re-mapped to the nearest chord/scale tone, so the same dot follows the chords. |
-| Sloppy timing | The board **is** the grid: 16 steps per bar. Everything is quantized by construction. Optional swing per vibe. |
-| Too many notes at once (mud) | **Voice budget per step** (e.g. 6). Dots on the same cell merge into one louder, brighter note — agreement = emphasis. Excess voices are thinned by age. |
-| Everything in the same register | Rows are split into **lanes** (bass / chords / lead / sparkle), each with its own synth, octave range and stereo position. |
-| Loud, harsh sum | Per-lane gain scaling by `1/√n`, sidechain ducking against the kick, shared reverb + delay bus, master limiter. |
-| One person dominating | **Max 10 dots per person.** The 11th replaces your oldest (FIFO). Enforced in the database, not the client. |
-| Empty room sounds dead | The **base groove** (kick, hats, clap, bass, pad) always plays. The crowd adds on top of something that already sounds finished. |
-
-### Vibes (host-directed presets)
-
-A vibe is one JSON object: BPM, key, scale, progression, drum pattern, synth patches, FX.
-
-- **Euphoric House** — 124 BPM, A minor, four-on-the-floor, supersaw pad, pluck lead *(MVP default)*
-- **Lo-fi** — 82 BPM, swung, Rhodes-style keys, soft drums
-- **Ambient** — 90 BPM, no kick, long reverb, slow attack
-- **Afro House** — 120 BPM, syncopated percussion, marimba lead
-
-Changing vibe never deletes dots — it re-interprets them. Same dots, new song.
-
----
-
-## 3. Tech stack
-
-| Layer | Choice | Why |
+| Role | Device | Does |
 |---|---|---|
-| App | Next.js (App Router) + TypeScript + Tailwind | Same as the other Burulabs apps; deploys to Vercel on every push |
-| Audio | Tone.js (Web Audio) | Transport, synths, FX, recording in one library |
-| Backend | Supabase (new project in **Burulabs-Gen**) | Anonymous auth, Postgres, Realtime, Storage |
-| Realtime | Supabase Realtime: DB changes for dots, Broadcast for playhead/host state, Presence for the head-count | |
-| Hosting | Vercel → `backtunes.burulabs.com` | |
+| **Stage** | One laptop on the PA / projector | The **only** device that makes room sound. Runs the clock, base groove, synths, voice samples, recording. Shows the live board, QR and visuals. |
+| **Phone** | Every guest, any device | Shows the board, places dots, records voice notes. Silent to the room; may quietly preview its own dot. |
+| **Host** | Stage operator (same laptop or a phone) | Vibe, tempo, mute lanes, clear, lock, kick, record. |
+
+**Decision: one speaker.** Running the audio engine on every phone (as the SonicCanvas
+notes implied, with "sub-100 ms sync") was rejected: 100 ms is an audible flam, and 70
+phone speakers slightly out of time is exactly the chaos this app exists to remove.
+
+### Requirements from the brief
+
+- [ ] Join by QR, anonymous auth, no account, any device
+- [ ] Tap a board to add tunes/chords
+- [ ] **Max 10 dots per person**, then the oldest is replaced
+- [ ] Always-on **base groove**; "euphoric house" by default, other vibes chosen by the host
+- [ ] Math harmonizes all inputs so it sounds good with 70+ people
+- [ ] **Auto-tuned voice notes** from any device
+- [ ] **Record the beat**: a take with intro + closing, or a 1-minute loop
+- [ ] Ability to scale to **double beats** (double-time / longer board)
+
+---
+
+## 2. Tech stack
+
+| Layer | Choice |
+|---|---|
+| App | Next.js (App Router) + TypeScript + Tailwind, deployed on Vercel |
+| Audio | Tone.js on Web Audio (Transport, synths, sampler, FX, recorder). All audio code is client-only. |
+| Board rendering | `<canvas>`, HiDPI, 60 fps on the Stage; DOM/canvas on phones |
+| Auth | Supabase anonymous sign-in |
+| Data | Supabase Postgres + RLS (dots are rows — the source of truth) |
+| Realtime | Supabase Realtime: **Postgres changes** for dots, **Broadcast** for playhead/host state and instant tap feedback, **Presence** for head-count |
+| Files | Supabase Storage: `voice-clips`, `takes` buckets |
+| QR | `qrcode` package |
+
+Rejected from the SonicCanvas notes:
+- **Broadcast-only sync** — late joiners would see an empty board and the 10-dot cap could
+  not be enforced. Dots are persisted; Broadcast is only an optimistic fast path.
+- **LAN mode via the Vite dev server + self-signed HTTPS** — unusable for 70 guests.
+- **`ai-harmony-fill` Edge Function** — a Euclidean rhythm needs no server. It becomes a
+  Stage-side "fill" feature (section 5).
 
 ### Routes
 
-- `/` — landing + "start a room"
-- `/stage/[code]` — the speaker screen: board, QR, visuals, audio engine
-- `/host/[code]` — host controls
-- `/j/[code]` — join (QR target) → the phone board
+| Route | Purpose |
+|---|---|
+| `/` | Landing + "Start a room" |
+| `/stage/[code]` | Speaker screen: audio engine, board, QR, visuals |
+| `/host/[code]` | Host controls |
+| `/j/[code]` | QR target → phone board |
 
-### Data model (first cut)
+### Suggested layout
 
 ```
-rooms    id, code, host_id, vibe, bpm, key, bars, status, created_at
-dots     id, room_id, user_id, step, degree, lane, sample_id?, created_at
-samples  id, room_id, user_id, storage_path, detected_hz, duration_ms
-takes    id, room_id, storage_path, kind (full | loop), created_at
+src/
+  app/                      routes above
+  audio/
+    harmony.ts              keys, chords, progressions, row → pitch   (pure, unit-tested)
+    scheduler.ts            per-step voice selection, caps, rotation  (pure, unit-tested)
+    engine.ts               Tone.js graph: groove, lanes, FX, master
+    vibes.ts                vibe presets (data only)
+    voice.ts                trim, normalise, YIN, auto-tune ratio
+    recorder.ts             take with intro/closing, 1-min loop
+  board/                    grid model, canvas renderer, touch handling
+  lib/
+    supabase.ts             client, anon auth
+    sync.ts                 dots subscribe/insert, broadcast, presence
+supabase/migrations/        schema, RLS, triggers, buckets
+scripts/loadtest.ts         N simulated phones
 ```
-
-Row-level security: anyone in a room can read its dots; you can only insert/delete
-your own; only `host_id` can update the room. A trigger deletes a user's oldest dot
-when they pass 10.
 
 ---
 
-## 4. Phases
+## 3. The board
 
-Each phase ends with something pushed, deployed and usable. Commits go out continuously.
+- **16 steps** per bar (x axis), **12 rows** (y axis). One bar loops by default.
+- Rows are grouped into four **lanes**, top to bottom. A dot = `(step, row)`; the row
+  decides the lane.
+
+| Lane | Rows | Share of height | Register | Max voices / step | Sound | Role |
+|---|:-:|:-:|---|:-:|---|---|
+| **Sparkle** | 3 | ~24% | 2–8 kHz | 2 | FM bell / chime; percussive voice chops | Glitter |
+| **Lead** | 4 | ~32% | 500 Hz–2 kHz | 3 | Pluck; melodic voice notes | Melody |
+| **Pad** | 3 | ~23% | 200–600 Hz | 2 | Detuned saw chord tones | Harmony |
+| **Bass** | 2 | ~21% | 60–180 Hz | 1 | Sub / house bass | Anchor |
+
+Lanes are colour-banded on the board so people can see what they are adding to.
+Registers do not overlap — this is what keeps the mix from turning to mud.
+
+### Row → pitch (per bar)
+
+Each bar has one chord from the vibe's progression. For the current chord:
+
+- **Bass** rows (low → high): root, 5th
+- **Pad** rows: 3rd, 5th, 7th
+- **Lead** rows: ascending tones from the chord plus the key's pentatonic scale, snapped
+  so no row is a semitone away from a chord tone
+- **Sparkle** rows: root, 5th, 9th, two octaves up
+
+The same dot therefore plays a different pitch each bar and always fits the chord.
+Changing vibe never deletes dots; it re-interprets them.
+
+---
+
+## 4. Vibes
+
+A vibe is one data object: BPM, key, 4-bar progression, drum pattern, swing, synth
+patches, FX sends. The host switches vibe live; the change lands on the next bar.
+
+| Vibe | BPM | Progression | Groove |
+|---|:-:|---|---|
+| **Euphoric House** *(default)* | 124 | Dm9 → B♭maj7 → Fmaj7 → C6 | Four-on-the-floor kick, off-beat hats, clap on 2 & 4, supersaw pad, sidechain pump |
+| **Cyber Synthwave** | 112 | Am9 → Fmaj7 → Cmaj7 → G6 | Gated snare, arpeggiated bass |
+| **Lo-Fi Chill** | 92 | Fmaj9 → Dm9 → B♭maj7 → C9 | Swung, soft kit, Rhodes-style keys |
+| **Ambient Zen** | 84 | Cmaj9 → D6/C → Em7 → Bm7 | No kick, long reverb, slow attacks |
+
+**Base groove:** drums + a bass line + a pad always play from the vibe, even with zero
+dots. The crowd adds on top of something that already sounds finished.
+
+---
+
+## 5. The math that makes 70 people sound good
+
+### Scheduler (runs on the Stage, once per 16th-note step)
+
+1. Collect every dot on this step, grouped by lane.
+2. **Merge duplicates:** dots on the same cell become one voice; more dots on a cell =
+   higher velocity and brighter filter (agreement = emphasis).
+3. **Apply the lane cap** (1 bass + 2 pad + 3 lead + 2 sparkle = **8 voices max per step**).
+4. **Fair rotation on overflow:** when a lane has more distinct cells than its cap, choose
+   which ones play by rotating deterministically with `barIndex`, so over consecutive bars
+   everyone is heard. Voice notes and human dots outrank fill/bot dots.
+5. **Equal-power gain:** `g_voice = g_lane / √max(1, N_triggered)`.
+
+`harmony.ts` and `scheduler.ts` are pure functions with unit tests — no audio needed to
+verify them.
+
+### Master bus
+
+`lanes → high-pass 32 Hz → reverb send + dotted-8th delay send → compressor
+(−14 dB threshold, 6:1) → limiter → master gain → FFT analyser (visuals) → output`
+
+Plus sidechain ducking of pad/lead/bass against the kick in vibes that have one.
+
+### Fill (optional helper)
+
+When the room is quiet, the host can enable a **Euclidean counter-rhythm fill**: the
+Stage generates ghost dots in under-used lanes. Fill dots have the lowest priority and
+yield as soon as humans fill the lane. No server call.
+
+### Fairness
+
+**Max 10 dots per person.** The 11th replaces that user's oldest dot (FIFO). Enforced by
+a database trigger, not the client. Tapping your own dot removes it.
+
+---
+
+## 6. Voice notes
+
+Hold to record (≤ 2.2 s) or upload a short clip. Processing happens on the phone before
+upload, and the Stage plays the result. A voice note is a dot and costs one of your 10.
+
+1. **Trim & normalise:** strip leading/trailing audio below 0.015 RMS, normalise peak to
+   0.85, apply an 18 ms Hann fade in/out to prevent clicks.
+2. **Pitch detection (YIN):** on the highest-RMS 2048-sample window, search 75–950 Hz
+   using the cumulative mean normalised difference with parabolic interpolation.
+3. **Classify:**
+   - confidence ≥ 0.45 → **melodic** → Lead lane
+   - confidence < 0.45 → **percussive** (clap, "tss", beatbox) → Sparkle lane, high-passed,
+     no re-tuning
+4. **Auto-tune by octave-folded resampling:** for detected `f0` and the bar's target tone
+   `f_target`, fold `f_target` by octaves so the playback ratio stays near natural
+   (aim for 0.67–1.5), then `r = clamp(f_folded / f0, 0.55, 1.85)`; play the clip at
+   rate `r`. Recomputed per bar, so the voice follows the chords.
+5. **Shimmer:** a −9 dB triangle tone at `f_target` under each melodic clip glues it to
+   the chord.
+
+Store the processed clip (mono, short, compressed) in `voice-clips` with `f0` and
+`confidence` in the row. The Stage decodes with Web Audio `decodeAudioData`, which handles
+both iOS (AAC/MP4) and Android/desktop (WebM/Opus) recordings.
+
+---
+
+## 7. Data model and security
+
+```
+rooms    id, code (short, unique), host_id, vibe, bpm, bars, double_time,
+         locked, voice_enabled, fill_enabled, muted_lanes[], created_at
+dots     id, room_id, user_id, step, row, clip_id?, created_at
+clips    id, room_id, user_id, storage_path, f0_hz, confidence, duration_ms, created_at
+takes    id, room_id, storage_path, kind ('full' | 'loop'), created_at
+bans     room_id, user_id
+```
+
+RLS and triggers:
+- Anyone signed in (anonymously) can read a room's row, dots and clips.
+- You can insert/delete only your own dots and clips; inserts are refused when the room
+  is `locked` or you are in `bans`.
+- Only `host_id` can update the room, delete other people's dots, or write `bans`/`takes`.
+- Trigger on `dots` insert: if the user now has more than 10 dots in the room, delete
+  their oldest.
+- Unique `(room_id, user_id, step, row)`; `step` 0–31, `row` 0–11 checked.
+- Storage: users write only under their own `room/user/` prefix; size and MIME limits on
+  `voice-clips`.
+
+Realtime channel per room:
+- **Postgres changes** on `dots` and `rooms` → the Stage and phones stay in sync; late
+  joiners load current rows first.
+- **Broadcast** `tap` (optimistic dot, for instant feedback on the Stage) and `clock`
+  (bar index + timestamp from the Stage once per bar, so phones can animate a playhead).
+- **Presence** → live head-count on the Stage.
+
+Phones throttle dot writes (e.g. ≥ 150 ms apart).
+
+---
+
+## 8. Phases
+
+Each phase ends pushed, deployed and usable.
 
 ### Phase 0 — Foundations
-- [x] Plan (this file)
-- [ ] Public repo `backtunes`, pushed
-- [ ] Next.js scaffold, Vercel project, `backtunes.burulabs.com`
-- [ ] Supabase project in Burulabs-Gen, schema + RLS, env vars in Vercel
+- [x] Plan
+- [x] Public repo `totomakes/backtunes`
+- [ ] Next.js scaffold, first deploy
+- [ ] Vercel project linked to the repo; domain `backtunes.burulabs.com`
+- [ ] Supabase project in Burulabs-Gen; anonymous sign-ins enabled; env vars in Vercel
+- [ ] Migration: schema, RLS, triggers, buckets
 
-### Phase 1 — It sounds good alone *(the make-or-break phase)*
-- [ ] Audio engine: transport, base groove, 4 lanes, FX chain, limiter
-- [ ] Harmony engine: degree → pitch, chord-aware mapping, voice budget
-- [ ] Local board on the Stage (no network): tap dots, hear them
-- [ ] **Chaos test:** a bot fills the board with 700 random dots — it must still sound like music. Tune until it does.
+### Phase 1 — It sounds good alone *(make-or-break)*
+- [ ] `harmony.ts` + `scheduler.ts` with unit tests
+- [ ] Engine: transport, Euphoric House base groove, four lanes, FX, master bus
+- [ ] Stage board, local only (no network): tap dots, hear them, see the playhead
+- [ ] Start button that unlocks audio (set `navigator.audioSession.type = 'playback'`
+      where available, resume the context inside the tap)
+- [ ] **Chaos test:** a "simulate 70 players" button fills the board with 700 random
+      dots. It must still sound like music. Tune caps, gains and patches until it does.
 
 ### Phase 2 — Multiplayer
-- [ ] Create room → code + QR
-- [ ] QR join with anonymous auth, auto-assigned colour
-- [ ] Phone board; dots sync to the Stage in real time
-- [ ] 10-dot cap with FIFO replace
-- [ ] Live head-count, playhead shown on phones
+- [ ] Start a room → code + QR on the Stage
+- [ ] `/j/[code]`: anonymous sign-in, auto-assigned colour, phone board
+- [ ] Dots sync to the Stage in real time; late joiners see the full board
+- [ ] 10-dot cap with FIFO replace; "x / 10" counter on the phone
+- [ ] Presence head-count; playhead on phones
+- [ ] `scripts/loadtest.ts`: 100 simulated phones joining and tapping
 
 ### Phase 3 — Host
-- [ ] Vibe switcher, key, tempo
-- [ ] Mute a lane, clear the board, kick a user, lock the board
-- [ ] "Energy" macro (filter + density)
+- [ ] Vibe switcher (all four vibes), tempo
+- [ ] Mute a lane, clear the board, lock the board, kick/ban a user
+- [ ] Fill toggle (Euclidean counter-rhythm)
 
 ### Phase 4 — Record the beat
-- [ ] **Take with intro + closing:** groove-only intro, crowd section, outro fade
-- [ ] **1-minute loop** export
-- [ ] Save to Storage, share/download link
+- [ ] **Full take:** groove-only intro (4 bars, filter opening) → crowd section →
+      closing (4 bars, elements drop out, reverb tail)
+- [ ] **1-minute loop:** bar-aligned so it loops seamlessly
+- [ ] Save to `takes`, download/share link on the Stage
 
 ### Phase 5 — Voice notes
-- [ ] Hold-to-record (≤ 3 s) on any device
-- [ ] Pitch detection, snap to the nearest scale tone, trim silence, normalise
-- [ ] A voice note is a dot: the Stage plays it at its step, re-tuned per chord
-- [ ] Costs one of your 10 dots
+- [ ] Hold-to-record and file upload on the phone
+- [ ] `voice.ts`: trim, normalise, YIN, classify, with unit tests on fixture audio
+- [ ] Stage sampler: per-bar auto-tune ratio, shimmer, percussive routing
+- [ ] Host toggle to disable voice notes
 
 ### Phase 6 — Stretch
-- [ ] Double beats: double-time toggle and/or 32-step board
-- [ ] Projector visuals reacting to the music
-- [ ] Load test: 100 simulated phones
+- [ ] **Double beats:** double-time toggle and/or a 32-step (2-bar) board
+- [ ] Projector visuals: FFT spectrum, ripples when a dot fires, arcs between consonant notes
+- [ ] Multiple rooms polish, room expiry/cleanup
+
+Phases 0–3 are the minimum to run a room live. Voice notes are the first thing to cut if
+time is short.
 
 ---
 
-## 5. Risks to kill early
+## 9. Risks to kill early
 
-1. **Anonymous sign-in rate limit.** Supabase limits anonymous sign-ins per IP per hour (default 30).
-   70 people on one venue Wi-Fi share one IP. → Raise the limit in project Auth settings
-   before the event and verify with the load test.
-2. **Realtime quotas.** 70–100 sockets and bursts of dot inserts must fit the plan's
-   connection/message limits. → Throttle per client, batch on the Stage, load test.
-3. **Browser audio unlock.** Audio needs a user tap to start; iPhones mute Web Audio with the
-   silent switch. → Stage has a big "Start" button; run the Stage from a laptop.
-4. **Voice notes across devices.** iOS Safari and Android record different formats.
-   → Decode on the Stage via Web Audio (handles both); this is why voice is Phase 5, not Phase 1.
-5. **Venue network.** If Wi-Fi is bad, phones fall back to cellular; the Stage needs a
-   reliable connection (tethering as backup). The groove keeps playing offline.
-6. **Griefing.** Anonymous + public QR. → 10-dot cap, host kick/lock, voice notes can be
-   disabled by the host.
+1. **Anonymous sign-in rate limit.** Supabase limits anonymous sign-ins per IP per hour
+   (default believed to be 30 — confirm in the project's Auth rate-limit settings).
+   70 people on one venue Wi-Fi share an IP. Raise the limit before the event and prove it
+   with the load test.
+2. **Realtime quotas.** 100 sockets and bursts of inserts must fit the plan's connection
+   and message limits. Throttle per client; check with the load test.
+3. **Audio unlock.** Browsers need a tap to start audio; iPhones mute Web Audio with the
+   silent switch. Run the Stage from a laptop with a visible Start button.
+4. **Microphone access.** Needs HTTPS and a permission prompt; some in-app browsers (QR
+   scanners, Instagram) block it. Detect and show "open in Safari/Chrome".
+5. **Venue network.** Phones can fall back to cellular; the Stage needs a reliable
+   connection (tethering as backup). The base groove must keep playing if the socket drops,
+   and the Stage must resubscribe and reload dots on reconnect.
+6. **Griefing.** Anonymous + public QR: 10-dot cap, lock, kick/ban, voice toggle, clip
+   length and size limits.
+7. **Stage tab throttling.** A backgrounded tab throttles timers. Schedule audio ahead
+   with the Tone Transport (not `setTimeout`), keep the Stage tab focused, request a wake lock.
 
 ---
 
-## 6. Assumptions (change any of these)
+## 10. Open decisions
 
-- Sound comes from the Stage only, not from each phone.
-- One room at a time is enough for the MVP (the model supports many).
-- No accounts, no names required — a colour identifies you.
-- "Double beats" means double-time / a longer board — to be confirmed in Phase 6.
-- Event date unknown — Phases 0–3 are the minimum to run a room live.
+- **Event date** — unknown; drives how far past Phase 3 to go.
+- **Double beats** — assumed to mean double-time and/or a 2-bar board; confirm in Phase 6.
+- **Phone preview sound** — assumed off by default, optional per user.
+- **BPM for Euphoric House** — 124 here (the SonicCanvas notes used 120); tune by ear.
