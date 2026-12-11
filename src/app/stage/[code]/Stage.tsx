@@ -134,6 +134,18 @@ export function Stage({ code }: { code: string }) {
   const crowdSize = useRef(0);
   useEffect(() => { crowdSize.current = people; }, [people]);
 
+  // Tell the home page this room is playing, so visitors can find it and join.
+  useEffect(() => {
+    if (!playing || !roomId) return;
+    const say = (on: boolean) => db().rpc("set_live", { room: roomId, playing: on }).then(() => {}, () => {});
+    void say(true);
+    const t = setInterval(() => say(true), 20_000);
+    return () => {
+      clearInterval(t);
+      void say(false);
+    };
+  }, [playing, roomId]);
+
   // Pointers: phones send theirs to the Stage only, and the Stage sends everyone one merged list.
   const pointers = useRef(new Map<number, Cursor>());
   const { readCursors } = pretend;

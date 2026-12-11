@@ -364,6 +364,7 @@ time is short.
 - **No sudden tempo changes.** Beam speed is constant; changing genre glides to the new tempo.
 - **Phones can play the music too**, if the guest chooses it on joining. Same engine, same dots,
   aligned to the Stage's position. This replaces "the Stage is the only speaker" in section 1.
+- **The home page shows the live session** (busiest room playing now) with a join button.
 - **Live cursors.** Phones send theirs to the Stage only; it sends one merged list to everyone,
   paced to the plan's message limit (`NEXT_PUBLIC_REALTIME_BUDGET`).
 - **Voice notes place themselves** just ahead of the beam, and any own dot can be dragged.

@@ -25,6 +25,8 @@ The result is background music that the people in the room are making together.
 
 ## How a night works
 
+While a Stage is playing, the home page shows that session live and anyone can join from there.
+
 1. The host opens a **Stage** on a laptop plugged into the speakers. A plain beat starts, with no tune of its own:
    the melody comes from the room.
 2. Guests scan the **QR code**. No account, no app to install, any phone.
