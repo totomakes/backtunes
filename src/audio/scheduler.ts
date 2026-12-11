@@ -8,7 +8,10 @@ import { LANES, MAX_DOTS, MAX_VOICES, STEPS_PER_BAR, laneOf, type Dot, type Lane
  *   3. Voice cap: a layer may only sound so many notes per step.
  *   4. Fair rotation: whatever 2 and 3 leave out takes its turn on later loops.
  *   5. Equal power: each voice is scaled by 1/sqrt(N) over the whole step, so a packed step is
- *      never louder than a lonely one. (SonicCanvas spec, section 4.)
+ *      never louder than a lonely one.
+ *
+ * MUSICAL REFACTOR: the agreement curves and equal power come from another model's document
+ * (AUDIO_SYSTEM.md, section 4). The hit budget and the queue for fresh taps are our own.
  *
  * Pure and deterministic: same dots and loop number, same music.
  */
@@ -18,7 +21,7 @@ export interface Voice {
   row: number;
   /** 0-1, already includes the equal-power scaling. */
   gain: number;
-  /** 0-1, how many people agree on this cell. Opens the filter. */
+  /** 0.25 for one person, up to 1 when many agree on this cell. Opens the filter. */
   brightness: number;
   /** The voice note to play here, if it is a recorded one's turn. */
   clipId: string | null;
@@ -136,15 +139,16 @@ export function planLoop(dots: Seat[], { steps, loop, density, fresh }: PlanOpti
       }
 
       for (const { cell, seen } of chosen) {
-        const agree = Math.min(1, (cell.dots.length - 1) / 5);
+        // Each doubling of the people on a cell counts the same, and about nine people max it out.
+        const agree = Math.min(1, Math.log2(cell.dots.length) / 3.2);
         // Several recordings on one cell take turns. A just-placed one goes first.
         const clips = cell.dots.filter((d) => d.clipId);
         const clip = clips.find((d) => fresh?.has(d.id)) ?? clips[seen % (clips.length || 1)];
         plan[step].push({
           lane: lane.id,
           row: cell.row,
-          gain: 0.85 + 0.15 * agree,
-          brightness: agree,
+          gain: 0.58 + 0.42 * agree,
+          brightness: 0.25 + 0.75 * agree,
           clipId: clip?.clipId ?? null,
           lean: cell.dots.reduce((sum, d) => sum + d.lean, 0) / cell.dots.length,
           dots: cell.dots,
@@ -177,7 +181,7 @@ export function simulateCrowd(people: number, random: () => number = Math.random
 /**
  * Four notes rising through the layers, one per beat, so an empty room is not silent. They
  * follow the chords like any dot, and leave as soon as people bring their own.
- * From the SonicCanvas spec, section 3.1.
+ * From AUDIO_SYSTEM.md, section 2.3.
  */
 export const STARTERS: Dot[] = [
   { id: "starter-1", userId: "starter", x: 0.03, y: 0.88 },

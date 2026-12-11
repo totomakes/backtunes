@@ -2,8 +2,8 @@ import * as Tone from "tone";
 import type { Lane } from "./types";
 
 /**
- * MUSICAL REFACTOR: instruments and drum sounds ported from the SonicCanvas replication spec
- * (sections 5.2 to 5.4), written by another model. Each note is a few plain Web Audio nodes
+ * MUSICAL REFACTOR: instruments and drum sounds ported from another model's document
+ * (AUDIO_SYSTEM.md, section 3). Each note is a few plain Web Audio nodes
  * that free themselves when it ends, which is also much lighter than a bank of synths.
  */
 export interface Patch {
@@ -32,22 +32,29 @@ export const KITS: Record<"synth" | "cumbia", Record<Lane, Patch>> = {
   cumbia: {
     // Tumbado bass, organ montuno, sonidera accordion, marimba.
     bass: { oscs: [{ type: "triangle", ratio: 2 }, { type: "sine", ratio: 1 }], filter: { type: "lowpass", from: 620, to: 190, time: 0.22 }, peak: 0.36, attack: 0.008, length: 0.32 },
-    pad: { oscs: [{ type: "square", ratio: 1 }, { type: "triangle", ratio: 2 }], filter: { type: "bandpass", from: 1350, q: 1.4 }, peak: 0.22, attack: 0.006, length: 0.21 },
-    lead: { oscs: [{ type: "sawtooth", ratio: 1 }, { type: "square", ratio: 1.006 }], filter: { type: "lowpass", from: 2800, to: 1450, time: 0.28, q: 2 }, vibrato: { rate: 5.6, depth: 0.011 }, peak: 0.13, attack: 0.012, hold: 0.16, length: 0.36 },
+    pad: { oscs: [{ type: "square", ratio: 1 }, { type: "triangle", ratio: 2 }], filter: { type: "bandpass", from: 1350, q: 1.4 }, peak: 0.22, attack: 0.008, length: 0.21 },
+    lead: { oscs: [{ type: "sawtooth", ratio: 1 }, { type: "square", ratio: 1.006 }], filter: { type: "lowpass", from: 2800, to: 1450, time: 0.28, q: 2 }, vibrato: { rate: 5.6, depth: 0.011 }, peak: 0.2, attack: 0.015, hold: 0.16, length: 0.36 },
     sparkle: { oscs: [{ type: "triangle", ratio: 1 }], peak: 0.22, attack: 0.004, length: 0.16 },
   },
 };
 
+/**
+ * Cumbia's instruments are fuller than the synths and measured 3 dB louder in the chaos lab.
+ * Turning them down together keeps their balance and stops the volume jumping between genres.
+ */
+export const KIT_LEVEL = { synth: 1, cumbia: 0.66 };
+
 const QUIET = 0.001;
 
 /** Plays one note. `gain` already holds the 1/sqrt(N) scaling. `stretch` lets a last chord ring. */
-export function playNote(ctx: Tone.BaseContext, out: Tone.ToneAudioNode, patch: Patch, hz: number, gain: number, time: number, brightness = 0, stretch = 1) {
+export function playNote(ctx: Tone.BaseContext, out: Tone.ToneAudioNode, patch: Patch, hz: number, gain: number, time: number, brightness = 0.25, stretch = 1) {
   const length = patch.length * stretch;
   const end = time + length;
   const amp = ctx.createGain();
   const peak = Math.max(QUIET, patch.peak * gain);
   amp.gain.setValueAtTime(QUIET, time);
-  amp.gain.exponentialRampToValueAtTime(peak, time + patch.attack);
+  // Straight up, curved down. A curved rise stays silent for most of the pad's slow attack.
+  amp.gain.linearRampToValueAtTime(peak, time + patch.attack);
   if (patch.hold) amp.gain.linearRampToValueAtTime(peak * 0.85, time + patch.hold * stretch);
   amp.gain.exponentialRampToValueAtTime(QUIET, end);
   Tone.connect(amp, out);
@@ -58,8 +65,8 @@ export function playNote(ctx: Tone.BaseContext, out: Tone.ToneAudioNode, patch: 
     const filter = ctx.createBiquadFilter();
     filter.type = type;
     filter.Q.value = q;
-    // Cells many people agree on open up a little brighter.
-    const open = from * (1 + 0.5 * brightness);
+    // One person gets the patch exactly as written. Agreement opens it up to half as far again.
+    const open = from * (1 + 0.5 * (brightness - 0.25) / 0.75);
     filter.frequency.setValueAtTime(open, time);
     if (to) filter.frequency.exponentialRampToValueAtTime(to, time + sweep * stretch);
     filter.connect(amp);
@@ -97,13 +104,20 @@ export function playNote(ctx: Tone.BaseContext, out: Tone.ToneAudioNode, patch: 
   voices[0].onended = () => amp.disconnect();
 }
 
+/** A noise hit dies away to about a hundredth of its level. */
+const fade = (t: number) => 0.012 ** t;
+/** A scraped gourd: each ridge rises quickly, then falls to a fifth. */
+const ridges = (count: number) => (t: number) => {
+  const at = (t * count) % 1;
+  return at < 0.35 ? 0.18 + 0.82 * (at / 0.35) : 1 - 0.82 * ((at - 0.35) / 0.65);
+};
+
 type NoiseName = "hat" | "clap" | "guiroLong" | "guiroShort";
 const NOISE: Record<NoiseName, { seconds: number; shape: (t: number) => number; filter: BiquadFilterType; hz: number; q: number }> = {
-  hat: { seconds: 0.04, shape: (t) => (1 - t) ** 2, filter: "highpass", hz: 7500, q: 0.7 },
-  clap: { seconds: 0.09, shape: (t) => (1 - t) ** 2.5, filter: "bandpass", hz: 1800, q: 0.9 },
-  // A scraped gourd: noise chopped into ridges.
-  guiroLong: { seconds: 0.11, shape: (t) => (0.5 - 0.5 * Math.cos(t * 8 * 2 * Math.PI)) * (1 - 0.4 * t), filter: "bandpass", hz: 3800, q: 1.2 },
-  guiroShort: { seconds: 0.048, shape: (t) => (0.5 - 0.5 * Math.cos(t * 4 * 2 * Math.PI)) * (1 - 0.4 * t), filter: "bandpass", hz: 4600, q: 1.2 },
+  hat: { seconds: 0.04, shape: fade, filter: "highpass", hz: 7500, q: 0.7 },
+  clap: { seconds: 0.09, shape: fade, filter: "bandpass", hz: 1800, q: 1.2 },
+  guiroLong: { seconds: 0.11, shape: ridges(8), filter: "bandpass", hz: 3800, q: 2.5 },
+  guiroShort: { seconds: 0.048, shape: ridges(4), filter: "bandpass", hz: 4600, q: 2.5 },
 };
 
 /** The drum kit. `room` is the reverb send, used for claps and congas. */
@@ -153,10 +167,11 @@ export class Drumkit {
     source.onended = () => amp.disconnect();
   }
 
-  kick(v: number, time: number) { this.drop(135, 42, 0.09, 0.18, 0.28 * v, time); }
+  /** `peak` is the genre's own kick level. */
+  kick(v: number, time: number, peak: number) { this.drop(135, 42, 0.09, 0.18, peak * v, time); }
   hat(v: number, time: number) { this.noise("hat", 0.07 * v, time); }
   clap(v: number, time: number) { this.noise("clap", 0.09 * v, time, true); }
-  guiro(v: number, time: number, long: boolean) { this.noise(long ? "guiroLong" : "guiroShort", 0.11 * v, time); }
+  guiro(v: number, time: number, long: boolean) { this.noise(long ? "guiroLong" : "guiroShort", (long ? 0.11 : 0.085) * v, time); }
   congaHigh(v: number, time: number) { this.drop(290 * 1.45, 290, 0.045, 0.15, 0.12 * v, time, true); }
   congaLow(v: number, time: number) { this.drop(215 * 1.45, 215, 0.045, 0.15, 0.09 * v, time, true); }
 }
