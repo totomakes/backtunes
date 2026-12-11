@@ -1,6 +1,7 @@
 /**
  * Checks the live backend with real anonymous users: the 10-dot cap, who may do what,
- * and the Stage feed. Run: node --env-file=.env.local scripts/check-backend.ts
+ * and the Stage feed. Needs an empty project: it makes the one room and clears it. Where a room
+ * already exists it stops at once. Run: node --env-file=.env.local scripts/check-backend.ts
  */
 import { createClient } from "@supabase/supabase-js";
 
@@ -36,7 +37,7 @@ const listen = (who: typeof host, topic: string) =>
 const joined = await ana.db.rpc("join_room", { room_code: room.code.toLowerCase() });
 check("join by code", joined.data?.[0]?.player_number === 1, joined);
 check("second player gets number 2", (await ben.db.rpc("join_room", { room_code: room.code })).data?.[0]?.player_number === 2);
-check("wrong code is refused", !!(await ana.db.rpc("join_room", { room_code: "ZZZZZ" })).error);
+check("any code leads to the one room", (await ana.db.rpc("join_room", { room_code: "ZZZZZ" })).data?.[0]?.room.id === room.id);
 
 const status = await listen(host, `stage:${room.id}`);
 check("host hears the stage feed", status === "SUBSCRIBED", status);
@@ -117,13 +118,8 @@ const take = `${room.id}/check.wav`;
 check("host saves a take", !(await host.db.storage.from("takes").upload(take, wav)).error);
 check("player cannot save a take", !!(await ben.db.storage.from("takes").upload(`${room.id}/x.wav`, wav)).error);
 const rival = await ben.db.rpc("create_room");
-check("nobody can open a second room", !!rival.error?.message.includes("ROOM_OPEN"), rival);
-check("the host gets their own room back", (await host.db.rpc("create_room")).data?.id === room.id);
-await host.db.rpc("close_room", { room: room.id });
-const after = await ben.db.rpc("create_room");
-check("a closed room frees the spot", !after.error, after.error);
-check("the old room cannot reopen meanwhile", !!(await host.db.rpc("set_live", { room: room.id, playing: true })).error);
-await ben.db.rpc("close_room", { room: after.data?.id });
+check("nobody can make a second room", !!rival.error?.message.includes("ROOM_EXISTS"), rival);
+check("the host gets the room back", (await host.db.rpc("create_room")).data?.id === room.id);
 await host.db.storage.from("takes").remove([take]);
 await host.db.storage.from("voice-clips").remove([path]);
 

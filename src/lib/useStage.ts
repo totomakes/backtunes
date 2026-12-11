@@ -35,12 +35,20 @@ export function useStage(code: string) {
     const arrived = new Map<string, number>();
     (async () => {
       const id = await ensureUser();
+      // The host link makes this device a host too. The key sits behind the #, so it is never sent
+      // to a web server, and leaves the address bar so a screenshot or a shared address keeps it secret.
+      const key = new URLSearchParams(location.hash.slice(1)).get("host");
+      if (key) {
+        const { error } = await db().rpc("claim_host", { room_code: code, key });
+        if (error) throw error;
+        history.replaceState(null, "", location.pathname);
+      }
       // The host plays too, so the Stage joins like everyone else.
       const { room: r, number: mine } = await joinRoom(code);
       const { data: role } = await db().from("room_hosts").select("room_id").eq("room_id", r.id).maybeSingle();
       if (off) return;
       if (!role) {
-        setError("This screen belongs to the person who started the room. Go to the start page to join it.");
+        setError("This screen is for the host. Go to the start page to join and play, or open the host link from the Stage.");
         return;
       }
       setUserId(id);

@@ -4,11 +4,11 @@ import { useEffect, useState } from "react";
 import type { Dot } from "@/audio/types";
 import { db } from "./supabase";
 
-export interface LiveSession { code: string; vibe: string; playing: boolean; people: number; dots: Dot[] }
+export interface LiveSession { code: string; vibe: string; people: number; dots: Dot[] }
 
 const EVERY_MS = 4000;
 
-/** The one open room, re-read every few seconds while the page is visible. Needs no sign-in. */
+/** The one room, re-read every few seconds while the page is visible. Needs no sign-in. */
 export function useLiveSession(): LiveSession | null | undefined {
   const [live, setLive] = useState<LiveSession | null>();
   useEffect(() => {

@@ -162,7 +162,7 @@ export function Phone({ code }: { code: string }) {
         <span className="size-4 shrink-0 rounded-full" style={{ background: color }} />
         <div className="min-w-0 py-2">
           <h1 className="font-bold whitespace-nowrap">Player {me.number}</h1>
-          <p className="truncate text-sm text-muted">{vibeOf(snap?.v ?? room.vibe).name}{snap && `, ${snap.n} here, ${dotCount} ${dotCount === 1 ? "dot" : "dots"}`}</p>
+          <p className="truncate text-sm text-muted">{snap ? `${snap.n} here, ${dotCount} ${dotCount === 1 ? "dot" : "dots"}` : "You are in"}</p>
         </div>
         {/* Stands on the edge of the field. */}
         <Dancer tick={tick} className="ml-auto w-14 shrink-0 self-end" />
@@ -171,6 +171,10 @@ export function Phone({ code }: { code: string }) {
       <div className="relative min-h-0 min-w-0">
         <Field className="absolute inset-0 size-full" dots={others} mine={mine} beam={beam} cursors={otherPointers} onCursor={point} onTap={add} onTapDot={remove} onMove={move}
           label={`Open field. You have ${mine.length} of ${limit} dots. Tap anywhere to add one.`} />
+        {/* The host picks the genre. Guests see it change. */}
+        <p aria-live="polite" className="pointer-events-none absolute right-[4.5rem] top-3 flex h-12 items-center rounded-full border border-line bg-ink/70 px-5 font-bold">
+          <span className="sr-only">Genre: </span>{vibeOf(snap?.v ?? room.vibe).name}
+        </p>
         <button data-mute onClick={listen.toggleMute} aria-pressed={listen.muted} aria-label={listen.muted ? "Turn sound on" : "Mute"}
           className="absolute right-3 top-3 grid size-12 cursor-pointer place-items-center rounded-full border border-line bg-ink/70 text-cream">
           <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -190,7 +194,7 @@ export function Phone({ code }: { code: string }) {
         <ShareButton link={link} className="w-full shrink-0" />
       </aside>
       <footer className="p-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:col-span-2 md:flex md:items-center md:gap-6 md:px-6">
-        <p className="hidden shrink-0 items-center gap-3 font-bold md:flex"><span className="size-4 rounded-full" style={{ background: color }} />Player {me.number}<span className="font-normal text-muted">{vibeOf(snap?.v ?? room.vibe).name}</span></p>
+        <p className="hidden shrink-0 items-center gap-3 font-bold md:flex"><span className="size-4 rounded-full" style={{ background: color }} />Player {me.number}</p>
         <div className="flex items-center gap-1.5 md:w-48" aria-hidden>
           {Array.from({ length: Math.max(limit, mine.length) }, (_, i) => (
             <span key={i} className={`h-2 flex-1 rounded-full ${i < mine.length ? "bg-cream" : "bg-line"}`} />

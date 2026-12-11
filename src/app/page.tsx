@@ -15,7 +15,7 @@ import { useLiveSession } from "@/lib/useLiveSession";
 const demo: Dot[] = Array.from({ length: 60 }, (_, i) => ({ id: `demo-${i}`, userId: "", x: chance(4, i * 2), y: chance(4, i * 2 + 1) }));
 
 const STEPS = [
-  { title: "Join", text: "Scan the QR code at the event, or join the live session here. No account and nothing to install." },
+  { title: "Join", text: "Scan the QR code at the event, or join here. Everyone plays in the same room. No account and nothing to install." },
   { title: "Tap", text: "Put a dot anywhere. Left to right is when it plays, low to high is its pitch. You get up to 10 dots, and you can drag them around." },
   { title: "Sing", text: "Record two seconds of your voice. It gets tuned to the music and lands on the canvas with everyone else's dots." },
 ];
@@ -26,7 +26,7 @@ const SUPABASE = [
   { tool: "Postgres", text: "Holds the room, the players and the dots. Triggers replace your oldest dot after 10 and send each new one to the big screen." },
   { tool: "Row Level Security", text: "You can only move or remove your own dots. Only the host can run the room." },
   { tool: "Storage", text: "Keeps voice notes private to their owner and the host, and gives recorded songs a link to share." },
-  { tool: "Database Functions", text: "Handle joining, keep it to one open room at a time, and show the live session on this page without signing in." },
+  { tool: "Database Functions", text: "Handle joining, bring everyone into the same room, and show the live session on this page without signing in." },
 ];
 
 export default function Home() {
@@ -41,8 +41,7 @@ export default function Home() {
 
   // One bar per pass, at the genre's own tempo.
   const bar = (60 / vibeOf(live?.vibe ?? "house").bpm) * 4000;
-  const moving = live ? live.playing : true;
-  const beam = useCallback(() => (moving ? (performance.now() / bar) % 1 : null), [bar, moving]);
+  const beam = useCallback(() => (performance.now() / bar) % 1, [bar]);
 
   const create = async () => {
     setBusy(true);
@@ -58,12 +57,12 @@ export default function Home() {
     }
   };
 
-  // One room at a time: while one is open, the only ways in are joining it or, for its host,
-  // going back to the Stage.
-  const start = live ? hosted === live.code && (
+  // There is one room. Everyone joins it, and its host can also go back to the Stage. Only a fresh
+  // install has no room yet.
+  const start = live !== null ? live && hosted === live.code && (
     <Link className="btn min-h-14 px-8 text-lg" href={`/stage/${live.code}`}>Back to your Stage</Link>
   ) : (
-    <button className="btn btn-main min-h-14 px-8 text-lg" onClick={create} disabled={busy || !ready || live === undefined}>
+    <button className="btn btn-main min-h-14 px-8 text-lg" onClick={create} disabled={busy || !ready}>
       {busy ? "Starting" : "Start a room"}
     </button>
   );
@@ -78,7 +77,7 @@ export default function Home() {
             Everyone taps dots on their phone. Math and chords turn all of it into smooth background music, so nobody can hit a wrong note.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
-            {live && <Link className="btn btn-main min-h-14 px-8 text-lg" href={`/j/${live.code}`}>Join and play</Link>}
+            {live !== null && <Link className="btn btn-main min-h-14 px-8 text-lg" href={`/j/${live?.code ?? "play"}`}>Join and play</Link>}
             {start}
           </div>
           {error && <p className="mt-4 text-live" role="alert">{error}</p>}
@@ -91,10 +90,10 @@ export default function Home() {
           <div className="mb-3 flex min-h-7 items-center gap-2.5" aria-live="polite">
             {live ? (
               <>
-                <span className={`size-3 shrink-0 rounded-full ${live.playing ? "bg-live" : "bg-muted"}`} />
-                <p><strong>{live.playing ? "Playing now" : "Room open, music starts soon"}</strong> <span className="text-muted">{vibeOf(live.vibe).name}, {live.people} {live.people === 1 ? "person" : "people"}, {live.dots.length} {live.dots.length === 1 ? "dot" : "dots"}</span></p>
+                <span className="size-3 shrink-0 rounded-full bg-live" />
+                <p><strong>Playing now</strong> <span className="text-muted">{vibeOf(live.vibe).name}, {live.people} {live.people === 1 ? "person" : "people"}, {live.dots.length} {live.dots.length === 1 ? "dot" : "dots"}</span></p>
               </>
-            ) : live === null && <p className="text-muted">Nobody is playing right now. This is an example.</p>}
+            ) : live === null && <p className="text-muted">The room is not open yet. This is an example.</p>}
           </div>
           <Field className="h-[42dvh] w-full overflow-hidden rounded-3xl lg:h-[72dvh]" dots={live ? live.dots : live === null ? demo : []} beam={beam}
             onTap={live ? () => router.push(`/j/${live.code}`) : undefined}

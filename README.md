@@ -25,7 +25,8 @@ The result is background music that the people in the room are making together.
 
 ## How a night works
 
-Only one room is open at a time. The home page shows it live, and anyone can join from there.
+There is one room, and everyone plays in it. The home page shows it live, and every link or QR code leads there.
+Only the host can open the Stage. To host from another device, use **Copy host link** on the Stage and keep it private.
 
 1. The host opens a **Stage** on a laptop plugged into the speakers. A plain beat starts, with no tune of its own:
    the melody comes from the room.

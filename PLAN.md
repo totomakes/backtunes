@@ -369,11 +369,11 @@ time is short.
 - **The host can drag anyone's dot** on the Stage.
 - **Voices sing in harmony:** the voice is cut out of the recording, then sung on its note with two
   harmony notes behind it. The phone goes quiet while its microphone is open.
-- **One room at a time.** A room is open while its Stage page is open. Nobody can open a second
-  one, and a Stage that goes silent for 90 seconds frees the spot.
+- **One room, for good.** Every link and QR code leads to it, whatever code it carries, and nobody can make a
+  second one (`single_room.sql`). Only its hosts can open the Stage. **Copy host link** on the Stage gives a private
+  link that makes another device a host.
 - **An open room always plays.** The Stage starts its sound by itself. The host has no stop or mute button.
-  If the browser wants a tap, the song keeps its own clock, so phones go on playing. A Stage that lost the spot
-  while its laptop slept keeps asking for it, and plays again once the other room has closed.
+  If the browser wants a tap, the song keeps its own clock, so phones go on playing.
 - **A room holds 500 dots.** Everyone gets up to 10, fewer past 50 people. At 500 the Stage removes the oldest,
   15 a second, until 50 are left: everyone's newest first. Dots placed meanwhile stay. Each new dot then replaces
   the longest-living of those 50, so everyone gets a turn, and the room grows again once they are all replaced.

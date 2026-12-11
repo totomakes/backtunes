@@ -27,7 +27,7 @@ export interface Snapshot {
   b: [number, number] | null;
 }
 
-/** Remembers on this device which room it hosts, so the home page can offer the way back. */
+/** Remembers that this device hosts the room, so the home page can offer the way back. */
 export const HOSTED_KEY = "backtunes-hosted";
 
 export const stageTopic = (id: string) => `stage:${id}`;
@@ -45,7 +45,7 @@ export async function loadDots(roomId: string): Promise<Dot[]> {
   }
 }
 
-/** Joins as a player. Calling it again is the heartbeat that keeps this person counted as here. */
+/** Joins the one room, whatever code the link carries. Calling it again is the heartbeat that keeps this person counted as here. */
 export async function joinRoom(code: string): Promise<{ room: Room; number: number }> {
   const { data, error } = await db().rpc("join_room", { room_code: code });
   if (error) throw error;
@@ -55,10 +55,10 @@ export async function joinRoom(code: string): Promise<{ room: Room; number: numb
 /** Guests often join on a bad connection. Say what went wrong and what to do. */
 export function explain(e: unknown): string {
   const m = e instanceof Error ? e.message : String((e as { message?: string })?.message ?? e);
-  if (m.includes("ROOM_NOT_FOUND")) return "This room is closed. Go to the start page to see what is playing.";
+  if (m.includes("ROOM_NOT_FOUND")) return "The room is not open yet. Try again in a moment.";
+  if (m.includes("BAD_HOST_LINK")) return "This host link does not work. Copy a new one from the Stage.";
   if (m.includes("REMOVED_FROM_ROOM")) return "The host removed you from this room.";
-  if (m.includes("ROOM_OPEN")) return "Another room is open right now, and only one can be open at a time. Join that one from the start page.";
-  if (m.includes("Too many rooms")) return "You have started a lot of rooms. Try again in an hour.";
+  if (m.includes("ROOM_EXISTS")) return "The room is already open. Join it from here.";
   if (/rate limit/i.test(m)) return "Too many people joined from this Wi-Fi at once. Wait a minute, or switch to mobile data.";
   if (/fetch|network|load failed/i.test(m)) return "No connection. Check your internet and try again.";
   return "Something went wrong. Try again.";

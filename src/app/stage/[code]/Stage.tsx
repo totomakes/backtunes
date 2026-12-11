@@ -11,6 +11,7 @@ import { encodeWav } from "@/audio/voice";
 import { loadSound } from "@/lib/sound";
 import { Field } from "@/board/Field";
 import { AddSound } from "@/components/AddSound";
+import { HostLink } from "@/components/HostLink";
 import { TigerQr } from "@/components/Invite";
 import { Toast } from "@/components/Toast";
 import { loadClip } from "@/lib/clips";
@@ -50,9 +51,7 @@ export function Stage({ code }: { code: string }) {
   const [playing, setPlaying] = useState(false);
   /** The browser wants a tap before it allows sound. */
   const [blocked, setBlocked] = useState(false);
-  /** Another room holds the one open spot. This one waits and comes back when it is free. */
-  const [taken, setTaken] = useState(false);
-  const live = !!roomId && !taken;
+  const live = !!roomId;
   const [take, setTake] = useState<TakeProgress | null>(null);
   const [saved, setSaved] = useState<Saved[]>([]);
   const [beat, setBeat] = useState(true);
@@ -184,18 +183,10 @@ export function Stage({ code }: { code: string }) {
     silence();
   }, [silence]);
 
-  // Check in while this page is open. It keeps the room listed on the home page and holds the one
-  // open spot. If another room took the spot meanwhile (this laptop slept), this one goes quiet but
-  // keeps asking, and plays again as soon as the spot is free.
+  // Check in while this page is open, so the database knows a Stage is running.
   useEffect(() => {
     if (!roomId) return;
-    const checkIn = async () => {
-      const { error } = await db().rpc("set_live", { room: roomId, playing: true });
-      if (!error) return setTaken(false);
-      if (!error.message.includes("ROOM_OPEN")) return;
-      silence();
-      setTaken(true);
-    };
+    const checkIn = async () => { await db().rpc("set_live", { room: roomId, playing: true }); };
     const back = () => { if (!document.hidden) void checkIn(); };
     void checkIn();
     const t = setInterval(checkIn, 20_000);
@@ -206,15 +197,14 @@ export function Stage({ code }: { code: string }) {
       document.removeEventListener("visibilitychange", back);
       window.removeEventListener("online", back);
     };
-  }, [roomId, silence]);
-  // Leaving through a link frees the spot at once. A closed laptop frees it after 90 seconds.
+  }, [roomId]);
   useEffect(() => {
     if (!roomId) return;
     localStorage.setItem(HOSTED_KEY, code.toUpperCase());
     return () => { void db().rpc("close_room", { room: roomId }).then(() => {}, () => {}); };
   }, [roomId, code]);
 
-  // Keep the laptop awake while the room is open. A sleeping Stage loses its spot.
+  // Keep the laptop awake while the Stage is open.
   useEffect(() => {
     if (!live) return;
     let lock: WakeLockSentinel | undefined;
@@ -363,10 +353,10 @@ export function Stage({ code }: { code: string }) {
     return bins ? Math.max(0, Math.min(1, (bins[1] + 70) / 50)) : 0.2;
   }, []);
 
-  if (error || taken) {
+  if (error) {
     return (
       <main className="grid min-h-dvh place-content-center gap-5 p-6 text-center">
-        <p className="max-w-md text-xl">{error ?? "Another room is open right now, and only one can be open at a time. Keep this page open: your room plays again by itself when that one closes."}</p>
+        <p className="max-w-md text-xl">{error}</p>
         <Link className="btn btn-main justify-self-center" href="/">Go to the start page</Link>
       </main>
     );
@@ -434,6 +424,7 @@ export function Stage({ code }: { code: string }) {
           <button className={`btn ${beat ? "btn-on" : "text-muted"}`} aria-pressed={beat} onClick={() => { setBeat(!beat); engine.current?.setBeat(!beat); }}>{beat ? "Beat on" : "Beat off"}</button>
           <button className={`btn ${adding ? "btn-on" : ""}`} aria-expanded={adding} onClick={() => setAdding(!adding)}>Add a sound</button>
           <button className="btn" onClick={() => pretend.add(10)}>Add 10 people</button>
+          <HostLink roomId={room.id} code={room.code} />
           <button className={`btn ${sure ? "btn-live" : ""}`} onBlur={() => setSure(false)}
             onClick={() => { if (sure) { pretend.reset(); my.setMine([]); void clear(); } setSure(!sure); }}>
             {sure ? "Tap again to clear" : "Clear"}
