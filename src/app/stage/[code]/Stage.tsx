@@ -5,7 +5,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import QRCode from "qrcode";
 import type { Engine, TakeProgress, TakeResult } from "@/audio/engine";
 import { packDots } from "@/audio/field";
-import { MAX_DOTS } from "@/audio/types";
 import { VIBE_LIST } from "@/audio/vibes";
 import { encodeWav } from "@/audio/voice";
 import { Field } from "@/board/Field";
@@ -56,13 +55,13 @@ export function Stage({ code }: { code: string }) {
 
   // The database decides which dots the host really has. Taps it has not confirmed yet stay on
   // screen. This also covers the host playing from a phone or a second tab at the same time.
-  const { setMine } = my;
+  const { sync } = my;
   const confirmed = useRef(new Set<string>());
   useEffect(() => {
     const own = dots.filter((d) => d.userId === userId);
     own.forEach((d) => confirmed.current.add(d.id));
-    setMine((m) => [...own, ...m.filter((d) => !confirmed.current.has(d.id))].slice(-MAX_DOTS));
-  }, [dots, userId, setMine]);
+    sync(own, (d) => !confirmed.current.has(d.id));
+  }, [dots, userId, sync]);
 
   const save = async ({ kind, channels, rate }: TakeResult) => {
     if (!room) return;
@@ -186,7 +185,7 @@ export function Stage({ code }: { code: string }) {
     <main className="grid h-dvh grid-cols-1 grid-rows-[minmax(0,1fr)_auto] overflow-hidden md:grid-cols-[minmax(0,1fr)_clamp(12rem,22vw,22rem)]">
       <div className="relative min-h-0 min-w-0">
         <Field className="absolute inset-0 size-full" dots={others} mine={my.mine} beam={beam} hits={hits} energy={energy}
-          onTap={my.add} onTapDot={my.remove} label={`Open field with ${all.length} dots. Tap to add yours.`} />
+          onTap={my.add} onTapDot={my.remove} onMove={my.move} label={`Open field with ${all.length} dots. Tap to add yours.`} />
         {!playing && (
           <button className="btn btn-main absolute left-1/2 top-1/2 min-h-16 -translate-1/2 px-10 text-xl whitespace-nowrap" onClick={start} disabled={starting}>
             {starting ? "Starting" : "Start the music"}

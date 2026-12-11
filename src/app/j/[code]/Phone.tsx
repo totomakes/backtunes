@@ -15,11 +15,12 @@ const HEARTBEAT_MS = 40_000;
 export function Phone({ code }: { code: string }) {
   const [room, setRoom] = useState<Room | null>(null);
   const [me, setMe] = useState<{ id: string; number: number } | null>(null);
-  const [crowd, setCrowd] = useState<Dot[]>([]);
+  const [crowd, setCrowd] = useState<{ dots: Dot[]; at: number }>({ dots: [], at: 0 });
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const { mine, setMine, add, remove, note, lastTap } = useMyDots(room?.id, me?.id);
-  const voice = useVoiceNote(room?.id, me?.id);
+  const { mine, setMine, add, remove, move, note, left, lastTap } = useMyDots(room?.id, me?.id);
+  // A new voice note lands somewhere in the open middle, ready to be dragged.
+  const voice = useVoiceNote(room?.id, me?.id, (clip) => void add(0.2 + Math.random() * 0.6, 0.3 + Math.random() * 0.4, clip));
   const clock = useRef<{ phase: number; lap: number; at: number } | null>(null);
 
   useEffect(() => {
@@ -34,13 +35,13 @@ export function Phone({ code }: { code: string }) {
       setRoom(joined.room);
       setMe({ id, number: joined.number });
       setMine(all.filter((d) => d.userId === id));
-      setCrowd(all.filter((d) => d.userId !== id));
+      setCrowd({ dots: all.filter((d) => d.userId !== id), at: Date.now() });
 
       channel = db().channel(roomTopic(joined.room.id), { config: { private: true } })
         .on("broadcast", { event: "snapshot" }, ({ payload }) => {
           const s = payload as Snapshot;
           setSnap(s);
-          setCrowd(unpackDots(s.d));
+          setCrowd({ dots: unpackDots(s.d), at: Date.now() });
           clock.current = s.b ? { phase: s.b[0], lap: s.b[1] * 1000, at: performance.now() } : null;
         })
         .subscribe();
@@ -67,15 +68,10 @@ export function Phone({ code }: { code: string }) {
     return c ? (c.phase + (performance.now() - c.at) / c.lap) % 1 : null;
   }, []);
   // The crowd picture includes this person's dots at lower precision. Leave those out.
-  const others = useMemo(
-    () => crowd.filter((d) => d.userId || !mine.some((m) => Math.abs(m.x - d.x) < 0.008 && Math.abs(m.y - d.y) < 0.008)),
-    [crowd, mine],
-  );
-
-  const tap = (x: number, y: number) => {
-    const clip = voice.take();
-    void add(x, y, clip);
-  };
+  const others = useMemo(() => {
+    const own = [...mine, ...left.filter((p) => p.at > crowd.at - 3000)];
+    return crowd.dots.filter((d) => d.userId || !own.some((m) => Math.abs(m.x - d.x) < 0.008 && Math.abs(m.y - d.y) < 0.008));
+  }, [crowd, mine, left]);
 
   if (error) {
     return (
@@ -94,7 +90,7 @@ export function Phone({ code }: { code: string }) {
         <h1 className="font-bold">Player {me.number}</h1>
         <p className="ml-auto text-muted">{vibeOf(snap?.v ?? room.vibe).name}{snap && `, ${snap.n} here`}</p>
       </header>
-      <Field className="min-h-0 w-full flex-1" dots={others} mine={mine} beam={beam} onTap={tap} onTapDot={voice.state === "ready" ? undefined : remove}
+      <Field className="min-h-0 w-full flex-1" dots={others} mine={mine} beam={beam} onTap={add} onTapDot={remove} onMove={move}
         label={`Open field. You have ${mine.length} of ${MAX_DOTS} dots. Tap anywhere to add one.`} />
       <footer className="p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
         <div className="flex items-center gap-1.5" aria-hidden>
@@ -105,13 +101,12 @@ export function Phone({ code }: { code: string }) {
         <div className="mt-3 flex gap-2">
           <button className={`btn flex-1 ${voice.state === "recording" ? "btn-live" : ""}`} disabled={voice.state === "working"}
             onClick={voice.state === "recording" ? voice.stop : voice.record}>
-            {{ idle: "Record your voice", recording: "Recording. Tap to stop", working: "Tuning your voice", ready: "Record again" }[voice.state]}
+            {{ idle: "Record your voice", recording: "Recording. Tap to stop", working: "Tuning your voice" }[voice.state]}
           </button>
-          {voice.state === "ready" && <button className="btn" onClick={voice.discard}>Discard</button>}
         </div>
         <p className="mt-3 min-h-10 text-sm text-muted" role="status">
-          {voice.state === "ready" ? <strong className="text-cream">Now tap the field to place your voice.</strong> : voice.note || note || (mine.length === 0 ? "Tap anywhere. Left to right is time, low to high is pitch. Stack dots for a chord."
-            : `${mine.length} of ${MAX_DOTS} dots. Tap one of yours to remove it.`)}
+          {voice.note || note || (mine.length === 0 ? "Tap anywhere. Left to right is time, low to high is pitch. Stack dots for a chord."
+            : `${mine.length} of ${MAX_DOTS} dots. Drag yours to move them, tap one to remove it.`)}
         </p>
       </footer>
     </main>

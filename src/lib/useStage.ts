@@ -62,6 +62,10 @@ export function useStage(code: string) {
           arrived.set(dot.id, Date.now());
           setDots((all) => (all.some((d) => d.id === dot.id) ? all : [...all, dot]));
         })
+        .on("broadcast", { event: "dot-moved" }, ({ payload }) => {
+          const dot = payload as Dot;
+          setDots((all) => all.map((d) => (d.id === dot.id ? dot : d)));
+        })
         .on("broadcast", { event: "dot-removed" }, ({ payload }) => setDots((all) => all.filter((d) => d.id !== payload.id)))
         .on("broadcast", { event: "cleared" }, () => setDots([]))
         .subscribe((s) => {

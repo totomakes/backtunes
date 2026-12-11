@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { MAX_VOICE_SECONDS, VOICE_RATE, encodeWav, processVoice } from "@/audio/voice";
 import { db } from "./supabase";
 
-type State = "idle" | "recording" | "working" | "ready";
+type State = "idle" | "recording" | "working";
 
 const WORKLET = `registerProcessor("mic", class extends AudioWorkletProcessor {
   process([input]) { if (input[0]) this.port.postMessage(input[0].slice()); return true; }
@@ -28,19 +28,19 @@ async function resample(chunks: Float32Array[], rate: number): Promise<Float32Ar
   return (await ctx.startRendering()).getChannelData(0);
 }
 
-/** Record, clean up, tune and upload one voice note. The next tap on the field places it. */
-export function useVoiceNote(roomId: string | undefined, userId: string | undefined) {
+/** Record, clean up, tune and upload one voice note, then hand it over to be placed. */
+export function useVoiceNote(roomId: string | undefined, userId: string | undefined, onReady: (clipId: string) => void) {
   const [state, setState] = useState<State>("idle");
   const [note, setNote] = useState("");
-  const clip = useRef<string | undefined>(undefined);
+  const ready = useRef(onReady);
   const finish = useRef<() => void>(() => {});
 
+  useEffect(() => { ready.current = onReady; });
   useEffect(() => () => finish.current(), []);
 
   const record = useCallback(async () => {
     if (!roomId || !userId) return;
     setNote("");
-    clip.current = undefined;
     if (!navigator.mediaDevices?.getUserMedia || !window.AudioWorkletNode) {
       setNote("This browser cannot record. Open the link in Safari or Chrome.");
       return;
@@ -86,8 +86,8 @@ export function useVoiceNote(roomId: string | undefined, userId: string | undefi
       if (up.error) throw up.error;
       const row = await db().from("clips").insert({ id, room_id: roomId, storage_path: path, hz: voice.melodic ? voice.hz : 0, melodic: voice.melodic });
       if (row.error) throw row.error;
-      clip.current = id;
-      setState("ready");
+      setState("idle");
+      ready.current(id);
     } catch {
       setState("idle");
       setNote("Your voice note did not save. Try again.");
@@ -98,13 +98,6 @@ export function useVoiceNote(roomId: string | undefined, userId: string | undefi
   }, [roomId, userId]);
 
   const stop = useCallback(() => finish.current(), []);
-  const discard = useCallback(() => { clip.current = undefined; setState("idle"); }, []);
-  /** Hands over the waiting voice note, if there is one. */
-  const take = useCallback(() => {
-    const id = clip.current;
-    if (id) discard();
-    return id;
-  }, [discard]);
 
-  return { state, note, record, stop, discard, take };
+  return { state, note, record, stop };
 }

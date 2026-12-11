@@ -28,8 +28,8 @@ The result is background music that the people in the room are making together.
 1. The host opens a **Stage** on a laptop plugged into the speakers. A plain beat starts, with no tune of its own:
    the melody comes from the room.
 2. Guests scan the **QR code**. No account, no app to install, any phone.
-3. Guests can also **record two seconds of their voice**. It is tuned to the music and placed
-   like any other dot.
+3. Guests can also **record two seconds of their voice**. It is tuned to the music and lands
+   on the field by itself. Any of your own dots can be dragged anywhere.
 4. Each guest gets **10 dots**. The 11th replaces their oldest, so nobody takes over.
 5. The host picks a genre and can add dots too. Everything else is automatic: a built-in
    conductor moves through grooves, lifts, double-time bursts and breakdowns.

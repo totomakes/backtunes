@@ -32,6 +32,8 @@ export interface FieldProps {
   energy?: () => number;
   onTap?: (x: number, y: number) => void;
   onTapDot?: (dot: Dot) => void;
+  /** Dragging one of `mine`. `done` is true when the finger lifts. */
+  onMove?: (dot: Dot, x: number, y: number, done: boolean) => void;
   label: string;
   className?: string;
 }
@@ -156,7 +158,7 @@ export function Field(props: FieldProps) {
         const heat = Math.max(0, 1 - (now - (lit.get(d.id) ?? -1e9)) / 420);
         const { x, y } = place(d);
         const color = colorAt(1 - d.y);
-        const size = base * (0.8 + hash(d.id + "s") * 0.5) * (own ? 1.3 : 1) * (1 + heat * 0.6) * (1.8 - 0.8 * age);
+        const size = base * (0.8 + hash(d.id + "s") * 0.5) * (own ? 1.3 : 1) * (d.clipId ? 1.5 : 1) * (1 + heat * 0.6) * (1.8 - 0.8 * age);
         if (heat > 0) {
           const bloom = g.createRadialGradient(x, y, 0, x, y, size * 3.4);
           bloom.addColorStop(0, `rgba(${color},${0.55 * heat})`);
@@ -192,20 +194,42 @@ export function Field(props: FieldProps) {
     return () => cancelAnimationFrame(frame);
   }, []);
 
-  const tap = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const { onTap, onTapDot, mine = [] } = props;
-    if (!onTap) return;
+  const drag = useRef<{ dot: Dot; x: number; y: number; moving: boolean } | null>(null);
+  const at = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const box = e.currentTarget.getBoundingClientRect();
     const clamp = (v: number) => Math.min(1, Math.max(0, v));
-    const x = clamp((e.clientX - box.left) / box.width);
-    const y = clamp((e.clientY - box.top) / box.height);
-    const near = mine.find((d) => Math.hypot((d.x - x) * box.width, (d.y - y) * box.height) < 15);
-    if (near && onTapDot) onTapDot(near);
-    else onTap(x, y);
+    return { x: clamp((e.clientX - box.left) / box.width), y: clamp((e.clientY - box.top) / box.height), box };
   };
 
+  const down = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!e.isPrimary) return;
+    const { x, y, box } = at(e);
+    const gap = (d: Dot) => Math.hypot((d.x - x) * box.width, (d.y - y) * box.height);
+    // The own dot under the finger: voice notes first, then the closest.
+    const near = (props.mine ?? []).filter((d) => gap(d) < (d.clipId ? 26 : 16)).sort((a, b) => Number(!!b.clipId) - Number(!!a.clipId) || gap(a) - gap(b))[0];
+    if (!near) return props.onTap?.(x, y);
+    drag.current = { dot: near, x: e.clientX, y: e.clientY, moving: false };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+  const slide = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const d = drag.current;
+    if (!d || !e.isPrimary) return;
+    d.moving ||= Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6;
+    if (d.moving) props.onMove?.(d.dot, at(e).x, at(e).y, false);
+  };
+  const up = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const d = drag.current;
+    if (!d || !e.isPrimary) return;
+    drag.current = null;
+    if (d.moving) props.onMove?.(d.dot, at(e).x, at(e).y, true);
+    else if (e.type === "pointerup") props.onTapDot?.(d.dot);
+  };
+
+  const live = !!props.onTap;
   return (
-    <canvas ref={canvas} role="img" aria-label={props.label} onPointerDown={props.onTap ? tap : undefined}
-      className={`block touch-manipulation select-none ${props.onTap ? "cursor-pointer" : ""} ${props.className ?? ""}`} />
+    <canvas ref={canvas} role="img" aria-label={props.label}
+      onPointerDown={live ? down : undefined} onPointerMove={live ? slide : undefined}
+      onPointerUp={live ? up : undefined} onPointerCancel={live ? up : undefined}
+      className={`block select-none ${live ? "cursor-pointer touch-none" : ""} ${props.className ?? ""}`} />
   );
 }
