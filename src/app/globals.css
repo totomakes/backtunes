@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 /* Dark on purpose: the Stage is projected in a dim room. One palette, no light theme. */
-@theme {
+@theme static {
   --color-ink: #0e1513;
   --color-panel: #17211e;
   --color-line: #2a3833;
