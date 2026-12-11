@@ -6,6 +6,7 @@ import QRCode from "qrcode";
 import type { Engine, TakeProgress, TakeResult } from "@/audio/engine";
 import { packDots } from "@/audio/field";
 import { STARTERS } from "@/audio/scheduler";
+import type { Dot } from "@/audio/types";
 import { VIBE_LIST } from "@/audio/vibes";
 import { encodeWav } from "@/audio/voice";
 import { loadSound } from "@/lib/sound";
@@ -39,7 +40,7 @@ function Qr({ text, className }: { text: string; className?: string }) {
 
 /** The speaker screen. The only device that makes sound, and the host's own place to tap. */
 export function Stage({ code }: { code: string }) {
-  const { room, userId, number, dots, people, error, online, setGenre, clear } = useStage(code);
+  const { room, userId, number, dots, people, error, online, setGenre, move, clear } = useStage(code);
   const roomId = room?.id;
   const my = useMyDots(roomId, userId);
   const pretend = usePretendPeople();
@@ -171,6 +172,7 @@ export function Stage({ code }: { code: string }) {
   useEffect(() => {
     if (!roomId) return;
     const ch = db().channel(roomTopic(roomId), { config: { private: true } });
+    roomChannel.current = ch;
     const ears = db().channel(cursorTopic(roomId), { config: { private: true } })
       .on("broadcast", { event: "at" }, ({ payload }) => {
         const c = unpack(payload.c as PackedCursor, Date.now());
@@ -208,6 +210,7 @@ export function Stage({ code }: { code: string }) {
     return () => {
       clearTimeout(snapTimer);
       clearTimeout(pointTimer);
+      roomChannel.current = null;
       db().removeChannel(ch);
       db().removeChannel(ears);
     };
@@ -229,6 +232,17 @@ export function Stage({ code }: { code: string }) {
       })().catch(() => loading.current.delete(clipId));
     }
   }, [all, playing]);
+
+  const roomChannel = useRef<ReturnType<ReturnType<typeof db>["channel"]> | null>(null);
+  const { move: moveMine } = my;
+  const { move: movePretend } = pretend;
+  const drag = useCallback((dot: Dot, x: number, y: number, done: boolean) => {
+    if (dot.userId === userId) return void moveMine(dot, x, y, done);
+    if (dot.userId.startsWith("pretend-")) return movePretend(dot.id, x, y);
+    void move(dot, x, y, done);
+    // Its owner's phone has to follow.
+    if (done) roomChannel.current?.send({ type: "broadcast", event: "moved", payload: { id: dot.id, x, y } });
+  }, [userId, move, moveMine, movePretend]);
 
   const beam = useCallback(() => engine.current?.position()?.phase ?? null, []);
   const hits = useCallback(() => engine.current?.drainHits() ?? [], []);
@@ -254,7 +268,7 @@ export function Stage({ code }: { code: string }) {
     <main className="grid h-dvh grid-cols-1 grid-rows-[minmax(0,1fr)_auto] overflow-hidden md:grid-cols-[minmax(0,1fr)_clamp(12rem,22vw,22rem)]">
       <div className="relative min-h-0 min-w-0">
         <Field className="absolute inset-0 size-full" dots={shown} mine={my.mine} beam={beam} hits={hits} energy={energy} cursors={otherPointers} onCursor={pointAt}
-          onTap={my.add} onTapDot={my.remove} onMove={my.move} label={`Open field with ${placed} dots. Tap to add yours.`} />
+          onTap={my.add} onTapDot={my.remove} movable={others} onMove={drag} label={`Open field with ${placed} dots. Tap to add yours.`} />
         {!playing && (
           <button className="btn btn-main absolute left-1/2 top-1/2 min-h-16 -translate-1/2 px-10 text-xl whitespace-nowrap" onClick={start} disabled={starting}>
             {starting ? "Starting" : "Start the music"}

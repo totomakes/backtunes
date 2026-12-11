@@ -54,7 +54,7 @@ Everyone sees each other's cursors move as they join and tap.
 | Someone never being heard | When a layer is full, dots take turns from one loop to the next. A unit test checks that every dot gets played. |
 | Getting too loud | Each voice is scaled by `1/√n`, then the mix goes through a compressor and limiter. |
 | It gets repetitive | A conductor changes the section every 8 bars and varies the drums every bar. |
-| Off-key voices | Voice notes are re-sung on one steady note from the current chord. The height of the dot picks which note, so dragging a voice up or down changes what it sings. |
+| Off-key voices | The app finds the voice in the recording and re-sings it on one steady note from the current chord, with two harmony notes behind it. The height of the dot picks which note, so dragging a voice up or down changes what it sings. |
 
 The code: [`field.ts`](src/audio/field.ts) (place to timing and height),
 [`harmony.ts`](src/audio/harmony.ts) (height to pitch), [`scheduler.ts`](src/audio/scheduler.ts)

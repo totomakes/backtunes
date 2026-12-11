@@ -40,6 +40,7 @@ export function usePretendPeople() {
 
   const add = useCallback((n: number) => setCount((c) => c + n), []);
   const reset = useCallback(() => { setCount(0); setDots([]); cursors.current.clear(); }, []);
+  const move = useCallback((id: string, x: number, y: number) => setDots((all) => all.map((d) => (d.id === id ? { ...d, x, y } : d))), []);
   const readCursors = useCallback(() => [...cursors.current.values()], []);
-  return { count, dots, readCursors, add, reset };
+  return { count, dots, readCursors, add, move, reset };
 }

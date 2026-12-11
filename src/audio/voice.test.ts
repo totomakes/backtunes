@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { VOICE_RATE, analyseVoice, decodeWav, encodeWav, processVoice, singAt, trimAndNormalize, voiceNote, yin } from "./voice";
+import { VOICE_RATE, analyseVoice, decodeWav, encodeWav, harmonyFor, processVoice, singAt, trimAndNormalize, voiceNote, yin } from "./voice";
+import { clashes, melodyPool } from "./harmony";
+import { VIBE_LIST } from "./vibes";
 
 /** A voice-like tone: a fundamental plus falling harmonics, following `hz(t)`. */
 const sing = (seconds: number, hz: (t: number) => number) => {
@@ -67,4 +69,25 @@ it("reads back its own recordings", async () => {
   const back = decodeWav(await encodeWav([x], VOICE_RATE).arrayBuffer());
   expect(back).toHaveLength(x.length);
   expect(Math.abs(back[500] - x[500])).toBeLessThan(0.001);
+});
+
+it("finds the voice inside a noisy recording", () => {
+  let seed = 9;
+  const raw = Float32Array.from({ length: VOICE_RATE * 2 }, () => (((seed = (seed * 16807) % 2147483647) / 2147483647) - 0.5) * 0.08);
+  sing(0.8, () => 180).forEach((v, i) => { raw[i + VOICE_RATE * 0.7] += v; });
+  const voice = processVoice(raw)!;
+  expect(voice.melodic).toBe(true);
+  expect(cents(voice.hz, 180)).toBeLessThan(20);
+  expect(voice.samples.length / VOICE_RATE).toBeLessThan(1.2);
+});
+
+it("harmonises a voice with notes that never clash", () => {
+  for (const vibe of VIBE_LIST) for (const chord of vibe.chords) {
+    const pool = melodyPool(chord, vibe.scale);
+    for (const midi of [48, 55, 60, 67].flatMap((m) => [0, 1, 2, 3, 4].map((d) => m + d)).filter((m) => pool.includes(m % 12))) {
+      const choir = [midi, ...harmonyFor(pool, midi)];
+      expect(choir).toHaveLength(3);
+      for (const lo of choir) for (const hi of choir) if (hi > lo) expect(clashes(lo, hi)).toBe(false);
+    }
+  }
 });

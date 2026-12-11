@@ -4,7 +4,21 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { MAX_VOICE_SECONDS, VOICE_RATE, encodeWav, processVoice } from "@/audio/voice";
 import { db } from "./supabase";
 
-type State = "idle" | "recording" | "working";
+type State = "idle" | "asking" | "recording" | "working";
+
+/** What went wrong with the microphone, and how to fix it on this phone. */
+function micHelp(e: unknown): string {
+  const name = (e as DOMException)?.name;
+  if (name === "NotFoundError") return "No microphone found on this device.";
+  if (name === "NotReadableError" || name === "AbortError") return "Another app is using the microphone. Close it and try again.";
+  if (/iPhone|iPad/.test(navigator.userAgent)) {
+    return "The microphone is blocked. Tap the page menu next to the address, open Website Settings, set Microphone to Allow, then reload.";
+  }
+  if (/Android/.test(navigator.userAgent)) {
+    return "The microphone is blocked. Tap the icon left of the address, open Permissions, allow Microphone, then try again.";
+  }
+  return "The microphone is blocked. Allow it from the icon next to the address, then try again.";
+}
 
 const WORKLET = `registerProcessor("mic", class extends AudioWorkletProcessor {
   process([input]) { if (input[0]) this.port.postMessage(input[0].slice()); return true; }
@@ -42,18 +56,25 @@ export function useVoiceNote(roomId: string | undefined, userId: string | undefi
     if (!roomId || !userId) return;
     setNote("");
     if (!navigator.mediaDevices?.getUserMedia || !window.AudioWorkletNode) {
-      setNote("This browser cannot record. Open the link in Safari or Chrome.");
+      setNote("This app's browser cannot record. Open backtunes.burulabs.com in Safari or Chrome.");
       return;
     }
     let mic: MediaStream;
+    // Asking has to happen right inside the tap, or the phone never shows its question.
+    setState("asking");
+    // An iPhone refuses the microphone while the page is set to playback only.
+    const nav = navigator as Navigator & { audioSession?: { type: string } };
+    if (nav.audioSession) nav.audioSession.type = "play-and-record";
     // Created inside the tap: iPhones keep it silent otherwise.
     const ctx = new AudioContext();
     try {
-      // Echo cancelling and noise removal distort singing, so ask for the plain signal.
-      mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true } });
-    } catch {
+      // The room is loud and music is playing, so let the phone pick the voice out of it.
+      mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    } catch (e) {
       void ctx.close();
-      setNote("The microphone is blocked. Allow it in your browser settings and try again.");
+      setState("idle");
+      if (nav.audioSession) nav.audioSession.type = "playback";
+      setNote(micHelp(e));
       return;
     }
     try {
@@ -94,6 +115,7 @@ export function useVoiceNote(roomId: string | undefined, userId: string | undefi
     } finally {
       mic.getTracks().forEach((t) => t.stop());
       void ctx.close();
+      if (nav.audioSession) nav.audioSession.type = "playback";
     }
   }, [roomId, userId]);
 

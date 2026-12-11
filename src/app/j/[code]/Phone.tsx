@@ -48,6 +48,10 @@ export function Phone({ code }: { code: string }) {
           setCrowd({ dots: unpackDots(s.d), at: Date.now() });
           clock.current = s.b ? { phase: s.b[0], lap: s.b[1] * 1000, at: performance.now() } : null;
         })
+        .on("broadcast", { event: "moved" }, ({ payload }) => {
+          // The host moved one of this person's dots.
+          setMine((m) => m.map((d) => (d.id === payload.id ? { ...d, x: payload.x, y: payload.y } : d)));
+        })
         .on("broadcast", { event: "cursors" }, ({ payload }) => {
           const at = Date.now();
           pointers.current = (payload.c as PackedCursor[]).filter(([n]) => n !== joined.number).map((c) => unpack(c, at));
@@ -130,9 +134,14 @@ export function Phone({ code }: { code: string }) {
           ))}
         </div>
         <div className="mt-3 flex gap-2">
-          <button className={`btn flex-1 ${voice.state === "recording" ? "btn-live" : ""}`} disabled={voice.state === "working"}
-            onClick={voice.state === "recording" ? voice.stop : voice.record}>
-            {{ idle: "Record your voice", recording: "Recording. Tap to stop", working: "Tuning your voice" }[voice.state]}
+          <button className={`btn flex-1 ${voice.state === "recording" ? "btn-live" : ""}`} disabled={voice.state === "working" || voice.state === "asking"}
+            onClick={voice.state === "recording" ? voice.stop : async () => {
+              // The phone must not record its own music.
+              listen.hold();
+              await voice.record();
+              listen.release();
+            }}>
+            {{ idle: "Record your voice", asking: "Tap Allow to use the microphone", recording: "Recording. Tap to stop", working: "Tuning your voice" }[voice.state]}
           </button>
         </div>
         <p className="mt-3 min-h-10 text-sm text-muted" role="status">

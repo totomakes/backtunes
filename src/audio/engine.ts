@@ -4,7 +4,7 @@ import { planLoop, type Voice } from "./scheduler";
 import { STEPS_PER_BAR, type Dot, type Lane, type Seat } from "./types";
 import { seat } from "./field";
 import { vibeOf, type Vibe } from "./vibes";
-import { VOICED_SHARE, VOICE_RATE, analyseVoice, decodeWav, singAt, voiceNote, type Voice as Singer } from "./voice";
+import { VOICED_SHARE, VOICE_RATE, analyseVoice, decodeWav, harmonyFor, singAt, voiceNote, type Voice as Singer } from "./voice";
 import { SECTION_BARS, drumsAt, sectionAt, type Section } from "./conductor";
 import { Tape } from "./tape";
 import { Drumkit, KITS, KIT_LEVEL, playNote, type Patch } from "./patches";
@@ -99,7 +99,7 @@ export class Engine {
   private hits: Hit[] = [];
   private marks: { time: number; step: number; bar: number; tick: number }[] = [];
   private clips = new Map<string, Clip>();
-  private ringing: { source: Tone.ToneBufferSource; clip: Clip; midi: number; up: number; until: number }[] = [];
+  private ringing: { parts: { source: Tone.ToneBufferSource; midi: number }[]; clip: Clip; up: number; until: number }[] = [];
 
   private master = new Tone.Gain(1);
   private sweep = new Tone.Filter({ frequency: OPEN, type: "lowpass", Q: 0.8 });
@@ -222,7 +222,7 @@ export class Engine {
 
   stop() {
     Tone.getTransport().stop();
-    this.ringing.forEach((r) => r.source.stop());
+    this.ringing.forEach((r) => r.parts.forEach((p) => p.source.stop()));
     this.ringing = [];
     this.marks = [];
     this.take = null;
@@ -564,8 +564,9 @@ export class Engine {
       const clip = v.clipId ? this.clips.get(v.clipId) : undefined;
       if (clip) {
         const up = 1 - (v.dots.find((d) => d.clipId === v.clipId)?.y ?? 0.5);
-        const midi = this.noteFor(clip, up, bar);
-        this.playClip(clip, midi, up, gain, time);
+        const choir = this.choirFor(clip, up, bar);
+        const [midi] = choir;
+        this.playClip(clip, choir, up, gain, time);
         if (midi) playNote(this.ctx, this.toReverb, SHIMMER, midiToHz(midi), gain, time);
       } else {
         playNote(this.ctx, this.lanes[v.lane], kit[v.lane], hz, gain * KIT_LEVEL[this.vibe.kit], time, v.brightness);
@@ -574,23 +575,39 @@ export class Engine {
     }
   }
 
-  private playClip(clip: Clip, midi: number, up: number, gain: number, time: number) {
-    this.ringing = this.ringing.filter((r) => r.until > time);
-    while (this.ringing.length >= MAX_CLIPS) this.ringing.shift()!.source.stop(time + 0.06);
-    const buffer = this.sungOn(clip, midi);
-    const seconds = Math.min(buffer.duration, CLIP_SECONDS);
-    const amp = new Tone.Gain({ context: this.ctx, gain: gain * 0.6 }).connect(midi ? this.sung : this.snap);
-    const source = new Tone.ToneBufferSource({ context: this.ctx, url: buffer, fadeIn: 0.005, fadeOut: 0.08 }).connect(amp);
-    source.onended = () => { source.dispose(); amp.dispose(); };
-    source.start(time, 0, seconds);
-    this.ringing.push({ source, clip, midi, up, until: time + seconds });
+  /** The note a voice sings in this bar, followed by its two harmony notes. 0 = untuned. */
+  private choirFor(clip: Clip, up: number, bar: number): number[] {
+    const midi = this.noteFor(clip, up, bar);
+    if (!midi) return [0];
+    return [midi, ...harmonyFor(melodyPool(this.vibe.chords[bar % 4], this.vibe.scale), midi)];
   }
 
-  /** A voice still sounding when the chord changes slides to its new note. */
+  private playClip(clip: Clip, choir: number[], up: number, gain: number, time: number) {
+    this.ringing = this.ringing.filter((r) => r.until > time);
+    while (this.ringing.length >= MAX_CLIPS) this.ringing.shift()!.parts.forEach((p) => p.source.stop(time + 0.06));
+    let seconds = 0;
+    const parts = choir.map((midi, i) => {
+      const buffer = this.sungOn(clip, midi);
+      const length = Math.min(buffer.duration, CLIP_SECONDS);
+      seconds = Math.max(seconds, length);
+      // The harmonies sit behind the lead voice and a hair late, as real singers would.
+      const amp = new Tone.Gain({ context: this.ctx, gain: gain * [0.6, 0.27, 0.2][i] }).connect(midi ? this.sung : this.snap);
+      const source = new Tone.ToneBufferSource({ context: this.ctx, url: buffer, fadeIn: 0.005, fadeOut: 0.08 }).connect(amp);
+      source.onended = () => { source.dispose(); amp.dispose(); };
+      source.start(time + i * 0.014, 0, length);
+      return { source, midi };
+    });
+    this.ringing.push({ parts, clip, up, until: time + seconds });
+  }
+
+  /** Voices still sounding when the chord changes slide to their new notes. */
   private retuneRinging(bar: number, time: number) {
     for (const r of this.ringing) {
-      if (!r.midi || r.until <= time) continue;
-      r.source.playbackRate.setTargetAtTime(2 ** ((this.noteFor(r.clip, r.up, bar) - r.midi) / 12), time, 0.02);
+      if (!r.parts[0].midi || r.until <= time) continue;
+      const choir = this.choirFor(r.clip, r.up, bar);
+      r.parts.forEach(({ source, midi }, i) => {
+        if (choir[i]) source.playbackRate.setTargetAtTime(2 ** ((choir[i] - midi) / 12), time, 0.02);
+      });
     }
   }
 }

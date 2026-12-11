@@ -177,6 +177,18 @@ export function voiceNote(pool: number[], hz: number, up: number): number {
   return notes[Math.min(notes.length - 1, Math.max(0, Math.floor(up * notes.length)))];
 }
 
+/**
+ * Two more notes for the same voice to sing along with itself, like a small choir: the next ones
+ * up that are at least a third apart. All from the allowed notes, so the stack is a real chord.
+ */
+export function harmonyFor(pool: number[], midi: number): number[] {
+  const out: number[] = [];
+  for (let next = midi + 3; out.length < 2 && next <= midi + 12; next++) {
+    if (pool.includes(next % 12) && next - (out[0] ?? midi) >= 3) out.push(next);
+  }
+  return out;
+}
+
 export interface ProcessedVoice {
   samples: Float32Array;
   hz: number;
@@ -187,8 +199,14 @@ export interface ProcessedVoice {
 export function processVoice(raw: Float32Array, rate = VOICE_RATE): ProcessedVoice | null {
   const samples = trimAndNormalize(raw, rate);
   if (samples.length < rate * 0.06) return null;
-  const { hz, voiced } = analyseVoice(samples, rate);
-  return { samples, hz, melodic: hz > 0 && voiced >= VOICED_SHARE };
+  const { hz, voiced, marks } = analyseVoice(samples, rate);
+  if (!hz || voiced < VOICED_SHARE) return { samples, hz: 0, melodic: false };
+  // Keep the part with the voice in it, with a little room for the consonants around it.
+  const sung = marks.filter((m) => m.voiced);
+  const from = Math.max(0, Math.round(sung[0].at - rate * 0.1));
+  const to = Math.round(sung[sung.length - 1].at + rate * 0.15);
+  const voice = trimAndNormalize(samples.slice(from, to), rate);
+  return { samples: voice.length >= rate * 0.06 ? voice : samples, hz, melodic: true };
 }
 
 /** Reads the mono 16-bit WAV made by encodeWav, keeping its own sample rate. */

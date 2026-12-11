@@ -364,6 +364,9 @@ time is short.
 - **No sudden tempo changes.** Beam speed is constant; changing genre glides to the new tempo.
 - **Phones play the music too**, from the first tap, with a mute button on the canvas. Same engine, same dots,
   aligned to the Stage's position. This replaces "the Stage is the only speaker" in section 1.
+- **The host can drag anyone's dot** on the Stage.
+- **Voices sing in harmony:** the voice is cut out of the recording, then sung on its note with two
+  harmony notes behind it. The phone goes quiet while its microphone is open.
 - **One room at a time.** A room is open while its Stage page is open. Nobody can open a second
   one, and a Stage that goes silent for 90 seconds frees the spot.
 - **The home page shows the open room** with a join button.

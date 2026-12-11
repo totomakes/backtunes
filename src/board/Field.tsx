@@ -38,7 +38,9 @@ export interface FieldProps {
   onCursor?: (x: number, y: number) => void;
   onTap?: (x: number, y: number) => void;
   onTapDot?: (dot: Dot) => void;
-  /** Dragging one of `mine`. `done` is true when the finger lifts. */
+  /** Dots that are not `mine` but can still be dragged (the host tidying up). */
+  movable?: Dot[];
+  /** Dragging a dot. `done` is true when the finger lifts. */
   onMove?: (dot: Dot, x: number, y: number, done: boolean) => void;
   label: string;
   className?: string;
@@ -243,7 +245,7 @@ export function Field(props: FieldProps) {
     return () => cancelAnimationFrame(frame);
   }, []);
 
-  const drag = useRef<{ dot: Dot | null; x: number; y: number; moving: boolean } | null>(null);
+  const drag = useRef<{ dot: Dot | null; own: boolean; x: number; y: number; moving: boolean } | null>(null);
   const at = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const box = e.currentTarget.getBoundingClientRect();
     const clamp = (v: number) => Math.min(1, Math.max(0, v));
@@ -256,9 +258,10 @@ export function Field(props: FieldProps) {
     const gap = (d: Dot) => Math.hypot((d.x - x) * box.width, (d.y - y) * box.height);
     // The own dot under the finger: voice notes first, then the closest.
     const near = (props.mine ?? []).filter((d) => gap(d) < (d.clipId ? 26 : 16)).sort((a, b) => Number(!!b.clipId) - Number(!!a.clipId) || gap(a) - gap(b))[0];
+    const other = near ? undefined : (props.movable ?? []).filter((d) => gap(d) < (d.clipId ? 26 : 14)).sort((a, b) => gap(a) - gap(b))[0];
     props.onCursor?.(x, y);
     // On empty space, aim first: the dot lands where the finger lifts.
-    drag.current = { dot: near ?? null, x: e.clientX, y: e.clientY, moving: false };
+    drag.current = { dot: near ?? other ?? null, own: !!near, x: e.clientX, y: e.clientY, moving: false };
     e.currentTarget.setPointerCapture(e.pointerId);
   };
   const slide = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -276,7 +279,11 @@ export function Field(props: FieldProps) {
     if (!d.dot) {
       if (e.type === "pointerup") props.onTap?.(at(e).x, at(e).y);
     } else if (d.moving) props.onMove?.(d.dot, at(e).x, at(e).y, true);
-    else if (e.type === "pointerup") props.onTapDot?.(d.dot);
+    else if (e.type === "pointerup") {
+      // A plain tap on someone else's dot adds one there, like anywhere else.
+      if (d.own) props.onTapDot?.(d.dot);
+      else props.onTap?.(at(e).x, at(e).y);
+    }
   };
 
   const live = !!props.onTap;

@@ -31,7 +31,9 @@ export function useListen(snap: { data: Snapshot; at: number } | null, dots: Dot
   const latest = useRef({ snap, dots });
   useEffect(() => { latest.current = { snap, dots }; });
 
+  const held = useRef(false);
   const turnOn = useCallback(() => {
+    if (held.current) return;
     const { Tone, Engine } = sound.current!;
     if (!engine.current) {
       const nav = navigator as Navigator & { audioSession?: { type: string } };
@@ -48,7 +50,20 @@ export function useListen(snap: { data: Snapshot; at: number } | null, dots: Dot
     if (score) void e.start({ follow: score, record: false });
     else void Tone.start();
     setOn(true);
+    // If the browser refused (some phones do after recording), wait for the next tap.
+    setTimeout(() => { if (Tone.getContext().state !== "running") setOn(false); }, 800);
   }, []);
+
+  /** Silent while the microphone is open. */
+  const hold = useCallback(() => {
+    held.current = true;
+    engine.current?.stop();
+    setOn(false);
+  }, []);
+  const release = useCallback(() => {
+    held.current = false;
+    if (!muted && engine.current) turnOn();
+  }, [muted, turnOn]);
 
   // Browsers only allow sound after a tap, so the first tap anywhere turns it on.
   useEffect(() => {
@@ -104,5 +119,5 @@ export function useListen(snap: { data: Snapshot; at: number } | null, dots: Dot
     }
   }, [dots, on]);
 
-  return { muted, toggleMute };
+  return { muted, toggleMute, hold, release };
 }

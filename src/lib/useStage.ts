@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import type { Dot } from "@/audio/types";
 import { db, ensureUser } from "./supabase";
@@ -20,6 +20,8 @@ export function useStage(code: string) {
   const [dots, setDots] = useState<Dot[]>([]);
   const [people, setPeople] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  /** When the host last moved each dot, so late echoes do not pull it back. */
+  const moved = useRef(new Map<string, number>());
   const [online, setOnline] = useState(true);
 
   useEffect(() => {
@@ -66,6 +68,7 @@ export function useStage(code: string) {
         })
         .on("broadcast", { event: "dot-moved" }, ({ payload }) => {
           const dot = payload as Dot;
+          if (Date.now() - (moved.current.get(dot.id) ?? 0) < 1500) return;
           setDots((all) => all.map((d) => (d.id === dot.id ? dot : d)));
         })
         .on("broadcast", { event: "dot-removed" }, ({ payload }) => setDots((all) => all.filter((d) => d.id !== payload.id)))
@@ -90,6 +93,17 @@ export function useStage(code: string) {
     await db().from("rooms").update({ vibe }).eq("id", room.id);
   }, [room]);
 
+  /** The host drags anyone's dot. Saved a few times a second, so the sound follows. */
+  const saved = useRef(0);
+  const move = useCallback(async (dot: Dot, x: number, y: number, done: boolean) => {
+    const now = Date.now();
+    moved.current.set(dot.id, now);
+    setDots((all) => all.map((d) => (d.id === dot.id ? { ...d, x, y } : d)));
+    if (!done && now - saved.current < 250) return;
+    saved.current = now;
+    await db().from("dots").update({ x, y }).eq("id", dot.id);
+  }, []);
+
   const clear = useCallback(async () => {
     if (!room) return;
     setDots([]);
@@ -99,5 +113,5 @@ export function useStage(code: string) {
     if (data?.length) await db().storage.from("voice-clips").remove(data.map((c) => c.storage_path));
   }, [room]);
 
-  return { room, userId, number, dots, people, error, online, setGenre, clear };
+  return { room, userId, number, dots, people, error, online, setGenre, move, clear };
 }
