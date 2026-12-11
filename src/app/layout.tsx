@@ -4,10 +4,16 @@ import "./globals.css";
 
 const bricolage = Bricolage_Grotesque({ variable: "--font-bricolage", subsets: ["latin"] });
 
+const title = "BackTunes";
+const description = "A whole room taps dots. Math and chords turn the chaos into one smooth background tune.";
+
+// The share images are the opengraph-image.png files, made from scripts/social-cards.html.
 export const metadata: Metadata = {
   metadataBase: new URL("https://backtunes.burulabs.com"),
-  title: "BackTunes",
-  description: "A whole room taps dots. Math and chords turn the chaos into one smooth background tune.",
+  title,
+  description,
+  openGraph: { title, description, siteName: title, type: "website" },
+  twitter: { card: "summary_large_image" },
 };
 
 export const viewport: Viewport = { themeColor: "#0e1513", width: "device-width", initialScale: 1 };

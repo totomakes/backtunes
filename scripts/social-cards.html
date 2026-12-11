@@ -1,0 +1,28 @@
+<!doctype html>
+<!-- Source of the share cards. Open with #home or #join and take a 1200 x 630 screenshot:
+     src/app/opengraph-image.png and src/app/j/[code]/opengraph-image.png -->
+<meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&display=block" rel="stylesheet">
+<style>
+  * { margin: 0; box-sizing: border-box; }
+  body { width: 1200px; height: 630px; overflow: hidden; position: relative; color: #f4ecdb; font-family: "Bricolage Grotesque", sans-serif;
+    background: linear-gradient(#35341f, #38241c 36%, #12352b 68%, #16243f); }
+  #beam { position: absolute; inset: 0 auto 0 500px; width: 210px; background: linear-gradient(90deg, transparent, #f4ecdb38); border-right: 3px solid #f4ecdb66; }
+  canvas, svg { position: absolute; inset: 0; }
+  #tiger { position: absolute; right: 10px; bottom: 0; width: 557px; height: 520px; background: url(../public/tiger.webp) 0 0 / 800% 100%; }
+  b { position: absolute; left: 64px; top: 52px; font-size: 40px; font-weight: 800; }
+  h1 { position: absolute; left: 64px; top: 158px; font-size: 98px; line-height: .98; font-weight: 800; letter-spacing: -.02em; white-space: pre; }
+  p { position: absolute; left: 64px; top: 396px; font-size: 38px; line-height: 1.2; white-space: pre; }
+</style>
+<div id="beam"></div><svg width="1200" height="630"></svg>
+<div id="tiger"></div><b>BackTunes</b><h1></h1><p></p>
+<script>
+  const join = location.hash === "#join";
+  document.querySelector("h1").textContent = join ? "Come play\nwith us" : "A whole room,\none tune";
+  document.querySelector("p").textContent = join ? "Tap dots, make music together." : "Everyone taps dots.\nNobody hits a wrong note.";
+  // The pose pointing at the headline, and the one with open arms.
+  document.querySelector("#tiger").style.backgroundPositionX = `${((join ? 6 : 5) / 7) * 100}%`;
+  const color = (y) => (y < 150 ? "#ffd864" : y < 330 ? "#ff7f50" : y < 490 ? "#35c79f" : "#5c8dff");
+  const dots = [[96, 560, 13], [214, 530, 10], [330, 572, 15], [452, 540, 11], [574, 566, 13], [706, 520, 21], [676, 92, 12], [770, 190, 10], [1010, 60, 13], [1130, 128, 10], [1150, 300, 12], [560, 84, 9]];
+  document.querySelector("svg").innerHTML = dots.map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r * 2.6}" fill="${color(y)}" opacity="${x === 706 ? 0.3 : 0.08}"/><circle cx="${x}" cy="${y}" r="${r}" fill="${color(y)}"/>`).join("");
+</script>

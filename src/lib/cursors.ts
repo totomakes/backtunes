@@ -19,7 +19,7 @@ export const paceFor = (people: number, share: number, floor: number) =>
   Math.max(floor, (people / (BUDGET * share)) * 1000);
 
 /** A cursor that has not moved for this long is gone. */
-export const CURSOR_MS = 6000;
+export const CURSOR_MS = 15_000;
 export const cursorTopic = (roomId: string) => `cursor:${roomId}`;
 
 export const pack = (c: Cursor): PackedCursor => [c.n, Math.round(c.x * 1000), Math.round(c.y * 1000)];
@@ -28,14 +28,16 @@ export const unpack = ([n, x, y]: PackedCursor, at: number): Cursor => ({ n, x: 
 /**
  * Phone side: sends this person's pointer to the Stage, as often as the room size allows.
  * Goes over HTTP without joining the channel: joining would need read access, and then every
- * phone would receive every raw movement.
+ * phone would receive every raw movement. Only while the Stage is closed do players speak to each
+ * other directly, on the channel `peers` returns, and slower because every message reaches everyone.
  */
-export function useCursorSender(roomId: string | undefined, number: number | undefined, people: number) {
+export function useCursorSender(roomId: string | undefined, number: number | undefined, people: number, peers: () => RealtimeChannel | null) {
   const state = useRef({ last: 0, busy: false, next: null as { x: number; y: number } | null });
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const channel = useRef<RealtimeChannel | null>(null);
   // About a third of a room moves at the same moment.
-  const gap = paceFor(people / 3, 0.25, 120);
+  const toStage = paceFor(people / 3, 0.25, 120);
+  const toPeers = paceFor((people * people) / 3, 0.5, 120);
 
   const send = useCallback((x: number, y: number) => {
     if (!number) return;
@@ -48,13 +50,16 @@ export function useCursorSender(roomId: string | undefined, number: number | und
       s.next = null;
       s.busy = true;
       s.last = Date.now();
-      await channel.current.httpSend("at", { c: pack({ n: number, ...at, at: 0 }) }).catch(() => {});
+      const payload = { c: pack({ n: number, ...at, at: 0 }) };
+      const direct = peers();
+      const gap = direct ? toPeers : toStage;
+      await (direct ? direct.send({ type: "broadcast", event: "at", payload }) : channel.current.httpSend("at", payload)).catch(() => {});
       s.busy = false;
       if (s.next) timer.current = setTimeout(go, Math.max(0, s.last + gap - Date.now()));
     };
     clearTimeout(timer.current);
-    timer.current = setTimeout(go, Math.max(0, s.last + gap - Date.now()));
-  }, [number, gap]);
+    timer.current = setTimeout(go, Math.max(0, s.last + (peers() ? toPeers : toStage) - Date.now()));
+  }, [number, toStage, toPeers, peers]);
 
   const hello = useRef(send);
   useEffect(() => { hello.current = send; });

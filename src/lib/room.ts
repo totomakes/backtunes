@@ -13,6 +13,8 @@ export interface Room {
 export interface Snapshot {
   /** Everyone's dots, packed. */
   d: string;
+  /** How many dots people placed. The picture may also hold starter notes. */
+  t?: number;
   /** People in the room. */
   n: number;
   /** Dots each person gets right now. */

@@ -379,7 +379,9 @@ time is short.
   the longest-living of those 50, so everyone gets a turn, and the room grows again once they are all replaced.
   The rules live in the database (`full_room.sql`); `src/lib/fullRoom.ts` repeats them for the pretend crowd.
 - **Joining means hearing it.** A guest's music starts by itself, or after one tap where the browser insists. Only
-  they can mute it. Without a Stage, their device plays the room's dots on its own (`useListen.ts`).
+  they can mute it. See `useListen.ts`.
+- **Without a Stage the room goes on.** Players read dots and the head count from the database, send each other their
+  cursors, and play one song that follows the clock on the wall (`usePeers.ts`). When a Stage is back, they follow it.
 - **The host can add sounds:** record a voice, choose a file, or drop files on the canvas. The first 4 seconds
   are kept (`useSamples.ts`, `clips.ts`).
 - **Every sound is tuned, also the noisy ones.** A clear pitch is re-sung on the chord like a voice. Anything else
@@ -401,6 +403,7 @@ time is short.
   `AUDIO_SYSTEM.md`): instruments, grooves, effects and Cumbia. Files say so where it applies. Its
   "Mario" demo riff was left out, since the tune is not ours to publish.
 - **A tiger dances on the beat** above the QR code (`src/components/Dancer.tsx`).
+- **Share cards** for the home page and for room links, drawn in `scripts/social-cards.html`.
 - **The home page explains how it works** and how Supabase is used.
 
 ## 11. Known limits

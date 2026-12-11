@@ -14,7 +14,7 @@ const scoreNow = (news: News, tempo: number): Score | null =>
   news?.data.k ? { seed: news.data.k[0], tick: news.data.k[1] + (Date.now() - news.at) / 1000 / (15 / tempo), beat: !!news.data.k[2] } : null;
 
 /** How long to wait for the Stage before this phone starts the music on its own. */
-const ALONE_MS = 3000;
+const ALONE_MS = 5000;
 
 /**
  * Plays the room's music on this phone. It runs the same engine as the Stage on the same dots,

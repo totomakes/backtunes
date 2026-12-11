@@ -235,7 +235,7 @@ export function Stage({ code }: { code: string }) {
     snapshot.current = () => {
       const at = score();
       const lap = playing ? engine.current!.lapSeconds : (60 / vibeOf(room!.vibe).bpm) * 4;
-      return { d: packDots(all), n: crowd, m: shareFor(people), v: room!.vibe, b: at ? [(at.tick / STEPS_PER_BAR) % 1, lap] : null, k: at ? [at.seed, Math.round(at.tick * 100) / 100, at.beat ? 1 : 0] : null };
+      return { d: packDots(all), t: placed, n: crowd, m: shareFor(people), v: room!.vibe, b: at ? [(at.tick / STEPS_PER_BAR) % 1, lap] : null, k: at ? [at.seed, Math.round(at.tick * 100) / 100, at.beat ? 1 : 0] : null };
     };
   });
   const crowdSize = useRef(0);

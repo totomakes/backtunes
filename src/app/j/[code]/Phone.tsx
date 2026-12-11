@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { unpackDots } from "@/audio/field";
-import { STARTERS } from "@/audio/scheduler";
 import { MAX_DOTS, type Dot } from "@/audio/types";
 import { vibeOf } from "@/audio/vibes";
 import { Field } from "@/board/Field";
@@ -14,6 +13,7 @@ import { explain, joinRoom, loadDots, playerColor, roomTopic, type Room, type Sn
 import { db, ensureUser } from "@/lib/supabase";
 import { useListen } from "@/lib/useListen";
 import { useMyDots } from "@/lib/useMyDots";
+import { usePeers } from "@/lib/usePeers";
 import { useVoiceNote } from "@/lib/useVoiceNote";
 
 const HEARTBEAT_MS = 40_000;
@@ -28,8 +28,16 @@ export function Phone({ code }: { code: string }) {
   const [error, setError] = useState<string | null>(null);
   const { mine, setMine, add, remove, move, note, setNote, left, lastTap } = useMyDots(room?.id, me?.id, limit);
   const pointers = useRef<Cursor[]>([]);
-  const point = useCursorSender(room?.id, me?.number, snap?.n ?? 1);
   const clock = useRef<{ phase: number; lap: number; at: number } | null>(null);
+  /** Shows a picture of the room, from the Stage or, without one, from this device itself. */
+  const show = useCallback((s: Snapshot) => {
+    const at = Date.now();
+    setNews({ data: s, at });
+    setCrowd({ dots: unpackDots(s.d), at });
+    clock.current = s.b ? { phase: s.b[0], lap: s.b[1] * 1000, at: performance.now() } : null;
+  }, []);
+  const { heardStage, peers, peerCursors } = usePeers(room, me?.number, show);
+  const point = useCursorSender(room?.id, me?.number, snap?.n ?? 1, peers);
 
   const latestMine = useRef(mine);
   useEffect(() => { latestMine.current = mine; }, [mine]);
@@ -63,12 +71,11 @@ export function Phone({ code }: { code: string }) {
       channel = db().channel(roomTopic(joined.room.id), { config: { private: true } })
         .on("broadcast", { event: "snapshot" }, ({ payload }) => {
           const s = payload as Snapshot;
-          setNews({ data: s, at: Date.now() });
+          heardStage(s.v);
+          show(s);
           const seen = unpackDots(s.d);
-          setCrowd({ dots: seen, at: Date.now() });
           const missing = latestMine.current.some((m) => !seen.some((d) => Math.abs(m.x - d.x) < 0.012 && Math.abs(m.y - d.y) < 0.012));
           if (missing && Date.now() - Math.max(checked, lastTap.current) > 5000) void recount();
-          clock.current = s.b ? { phase: s.b[0], lap: s.b[1] * 1000, at: performance.now() } : null;
         })
         .on("broadcast", { event: "moved" }, ({ payload }) => {
           // The host moved one of this person's dots.
@@ -93,21 +100,16 @@ export function Phone({ code }: { code: string }) {
       clearInterval(beat);
       if (channel) db().removeChannel(channel);
     };
-  }, [code, setMine, setNote, lastTap]);
+  }, [code, setMine, setNote, lastTap, heardStage, show]);
 
-  const otherPointers = useCallback(() => pointers.current, []);
+  const otherPointers = useCallback(() => [...pointers.current, ...peerCursors()], [peerCursors]);
   // The crowd picture includes this person's dots at lower precision. Leave those out.
   const others = useMemo(() => {
     const own = [...mine, ...left.filter((p) => p.at > crowd.at - 3000)];
     return crowd.dots.filter((d) => d.userId || !own.some((m) => Math.abs(m.x - d.x) < 0.008 && Math.abs(m.y - d.y) < 0.008));
   }, [crowd, mine, left]);
 
-  // With no Stage around, the same four starter notes keep an empty room from being silent.
-  const alone = !news;
-  const everyone = useMemo(() => {
-    const all = [...others, ...mine];
-    return alone && all.length < STARTERS.length ? [...STARTERS, ...all] : all;
-  }, [others, mine, alone]);
+  const everyone = useMemo(() => [...others, ...mine], [others, mine]);
   const listen = useListen(news, everyone, room?.vibe);
   const { position } = listen;
   const beam = useCallback(() => {
@@ -145,6 +147,7 @@ export function Phone({ code }: { code: string }) {
 
   const link = `${origin}/j/${room.code}`;
   const color = playerColor(me.number);
+  const dotCount = Math.max(snap?.t ?? everyone.length, mine.length);
 
   return (
     <main className="relative grid h-dvh grid-cols-1 grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden md:grid-cols-[minmax(0,1fr)_clamp(12rem,22vw,22rem)] md:grid-rows-[minmax(0,1fr)_auto]">
@@ -159,7 +162,7 @@ export function Phone({ code }: { code: string }) {
         <span className="size-4 shrink-0 rounded-full" style={{ background: color }} />
         <div className="min-w-0 py-2">
           <h1 className="font-bold whitespace-nowrap">Player {me.number}</h1>
-          <p className="truncate text-sm text-muted">{vibeOf(snap?.v ?? room.vibe).name}{snap && `, ${snap.n} here`}</p>
+          <p className="truncate text-sm text-muted">{vibeOf(snap?.v ?? room.vibe).name}{snap && `, ${snap.n} here, ${dotCount} ${dotCount === 1 ? "dot" : "dots"}`}</p>
         </div>
         {/* Stands on the edge of the field. */}
         <Dancer tick={tick} className="ml-auto w-14 shrink-0 self-end" />
@@ -182,7 +185,7 @@ export function Phone({ code }: { code: string }) {
         <div>
           <p className="text-[clamp(1.5rem,2.6vw,2.5rem)] leading-tight font-extrabold text-balance">Scan to play</p>
           <p className="mt-1 break-words text-muted">or share the link with anyone</p>
-          {snap && <p className="mt-1"><strong>{snap.n}</strong> {snap.n === 1 ? "person" : "people"} here</p>}
+          {snap && <p className="mt-1"><strong>{snap.n}</strong> {snap.n === 1 ? "person" : "people"}, <strong>{dotCount}</strong> {dotCount === 1 ? "dot" : "dots"}</p>}
         </div>
         <ShareButton link={link} className="w-full shrink-0" />
       </aside>
