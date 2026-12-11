@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useReducer, useState, type ReactNode } from "react";
+import { useEffect, useReducer, useRef, useState, type ReactNode } from "react";
 import { VIBE_LIST } from "@/audio/vibes";
 import type { RoomState } from "@/lib/room";
 
@@ -29,10 +29,17 @@ export function GenreVote({ poll, playing, now: serverNow, onVote }: { poll: Pol
     const t = setInterval(tick, 1000);
     return () => clearInterval(t);
   }, [waiting]);
+  // On a phone the genres sit in one row that scrolls sideways: keep the one playing in view.
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = row.current, on = el?.querySelector<HTMLElement>("[aria-current]");
+    if (!el || !on || el.scrollWidth <= el.clientWidth) return;
+    el.scrollTo({ left: Math.max(0, on.offsetLeft - 16), behavior: "smooth" });
+  }, [playing]);
   const at = serverNow();
   return (
-    <div role="group" aria-label={`Vote for a genre. It takes ${poll.need} ${poll.need === 1 ? "vote" : "votes"}`} className="grid grid-cols-6 items-center gap-1.5 md:flex md:flex-wrap md:gap-2">
-      {/* On a phone the count goes under the name, so a vote never resizes the canvas. */}
+    <div ref={row} role="group" aria-label={`Vote for a genre. It takes ${poll.need} ${poll.need === 1 ? "vote" : "votes"}`}
+      className="flex items-center gap-1.5 max-md:-mx-3 max-md:overflow-x-auto max-md:px-3 max-md:[scrollbar-width:none] max-md:[mask-image:linear-gradient(90deg,transparent,#000_0.75rem,#000_calc(100%-3rem),transparent_calc(100%-0.25rem))] md:flex-wrap md:gap-2">
       <span className="hidden pr-1 text-sm text-muted md:inline" aria-hidden>Vote</span>
       {VIBE_LIST.map((v) => {
         const now = v.id === playing;
@@ -41,7 +48,7 @@ export function GenreVote({ poll, playing, now: serverNow, onVote }: { poll: Pol
         const left = (poll.due?.[v.id] ?? 0) - at;
         return (
           <button key={v.id} aria-current={now || undefined} aria-pressed={now ? undefined : poll.mine.includes(v.id)} onClick={() => !now && onVote(v.id)}
-            className={`btn col-span-2 flex-col gap-0 whitespace-nowrap px-1 text-sm leading-tight first-of-type:col-span-3 nth-of-type-2:col-span-3 gap-y-0.5 md:flex-row md:gap-2 md:px-5 md:text-base ${now ? "btn-main cursor-default" : poll.mine.includes(v.id) ? "btn-on" : ""}`} style={now ? undefined : fill(votes, need)}>
+            className={`btn shrink-0 gap-1.5 whitespace-nowrap px-4 text-sm max-md:min-h-10 md:gap-2 md:px-5 md:text-base ${now ? "btn-main cursor-default" : poll.mine.includes(v.id) ? "btn-on" : ""}`} style={now ? undefined : fill(votes, need)}>
             {v.name}{!now && <Tally votes={votes} need={need}>{left > 0 && <span className="font-semibold" aria-label={`, wins in ${clock(left)}`}> · {clock(left)}</span>}</Tally>}
           </button>
         );

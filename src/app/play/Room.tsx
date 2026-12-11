@@ -159,8 +159,10 @@ export function Room() {
   const status = take ? <span className="font-semibold text-live">{PHASES[take.phase]}{take.phase !== "saving" && take.phase !== "waiting" && `, bar ${take.bar + 1} of ${take.bars}`}</span>
     : !online ? <span className="text-live">Reconnecting. The music keeps playing.</span>
       : voice.note || samples.note || (samples.busy && `Adding ${samples.busy}`) || listen.problem || my.note
-        || (mine.length === 0 ? `Tap anywhere, or ${touch ? "hold a moment, then drag" : "drag"} to draw a melody. Left to right is time, low to high is pitch.`
-          : `${mine.length} of ${limit} dots. Drag yours to move them, tap one to remove it.`);
+        // A phone has one line for this, so its hints are short.
+        || (narrow ? (mine.length === 0 ? `Tap to add a dot, or ${touch ? "hold, then drag" : "drag"} to draw.` : `${mine.length}/${limit} dots. Drag to move, tap to remove.`)
+          : mine.length === 0 ? `Tap anywhere, or ${touch ? "hold a moment, then drag" : "drag"} to draw a melody. Left to right is time, low to high is pitch.`
+            : `${mine.length} of ${limit} dots. Drag yours to move them, tap one to remove it.`);
 
   const voiceButton = (
     <button className={`btn ${voice.state === "recording" ? "btn-live" : ""} flex-1 whitespace-nowrap max-md:px-3 md:flex-none`} disabled={voice.state === "working" || voice.state === "asking" || !!take}
@@ -191,15 +193,15 @@ export function Room() {
       {inviting && <InviteSheet link={link} tick={tick} dots={placed} onClose={closeInvite} />}
       <input ref={picker} type="file" accept="audio/*" multiple hidden onChange={(e) => { setMore(false); void samples.addFiles([...(e.target.files ?? [])]); e.target.value = ""; }} />
 
-      <header className="flex items-center gap-3 px-3 pt-2 md:hidden">
-        <span className="size-4 shrink-0 rounded-full" style={{ background: color }} />
-        <div className="min-w-0 py-2">
-          <h1 className="font-bold whitespace-nowrap">Player {me.number}</h1>
-          <p className="truncate text-sm text-muted">{state.people} here, {placed} {placed === 1 ? "dot" : "dots"}</p>
+      <header className="flex items-center gap-2 px-3 py-1 md:hidden">
+        <span className="size-3.5 shrink-0 rounded-full" style={{ background: color }} />
+        <div className="min-w-0 leading-tight">
+          <h1 className="text-sm font-bold whitespace-nowrap">Player {me.number}</h1>
+          <p className="truncate text-xs text-muted">{state.people} here, {placed} {placed === 1 ? "dot" : "dots"}</p>
         </div>
         {/* Stands on the edge of the field. */}
-        <Dancer tick={tick} dots={placed} className="ml-auto w-14 shrink-0 self-end" />
-        <button className="btn shrink-0 px-4" onClick={() => setInviting(true)}>Invite</button>
+        <Dancer tick={tick} dots={placed} className="-mb-1 ml-auto w-11 shrink-0 self-end" />
+        <button className="btn shrink-0 px-4 text-sm" onClick={() => setInviting(true)}>Invite</button>
         <HomeLogo className="relative z-30 -ml-1" />
       </header>
 
@@ -250,11 +252,11 @@ export function Room() {
         </div>
       </aside>
 
-      <footer className="flex flex-col gap-3 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:col-span-2 md:px-6 md:max-xl:[&_.btn]:px-3 md:max-xl:[&_.btn]:text-sm">
+      <footer className="flex flex-col gap-2 px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:gap-3 md:p-4 md:pb-[max(1rem,env(safe-area-inset-bottom))] md:col-span-2 md:px-6 md:max-xl:[&_.btn]:px-3 md:max-xl:[&_.btn]:text-sm">
         {narrow && <ConsoleLine docked onOpen={() => setShowConsole((on) => !on)} />}
-        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 max-md:contents">
           <div className="w-full min-w-0 md:w-auto"><GenreVote poll={state} playing={state.song.vibe} now={now} onVote={(id) => void cast(id)} /></div>
-          <div className="flex w-full items-center gap-1.5 md:hidden lg:flex lg:w-60" role="meter" aria-valuemin={0} aria-valuemax={limit} aria-valuenow={mine.length} aria-label="Your dots">
+          <div className="hidden w-60 items-center gap-1.5 lg:flex" role="meter" aria-valuemin={0} aria-valuemax={limit} aria-valuenow={mine.length} aria-label="Your dots">
             <span className="mr-1.5 text-xs whitespace-nowrap text-muted">Your dots <strong className="text-cream tabular-nums">{mine.length}/{limit}</strong></span>
             {limit <= MARKS ? Array.from({ length: Math.max(limit, mine.length) }, (_, i) => (
               <span key={i} className={`h-2 flex-1 rounded-full ${i < mine.length ? "bg-cream" : "bg-line"}`} />
@@ -265,9 +267,9 @@ export function Room() {
             )}
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 max-md:contents">
           <p className="hidden items-center gap-2 font-bold whitespace-nowrap md:flex"><span className="size-4 rounded-full" style={{ background: color }} />Player {me.number}</p>
-          <p className="min-h-10 w-full text-sm text-muted md:min-h-0 md:w-auto md:min-w-48 md:flex-1" role="status">{status}</p>
+          <p className="h-5 w-full truncate text-[13px] leading-5 text-muted md:h-auto md:w-auto md:min-w-48 md:flex-1 md:whitespace-normal md:text-sm md:leading-normal" role="status">{status}</p>
           <div className="flex w-full flex-wrap gap-2 xl:w-auto">
             {take ? (
               <>

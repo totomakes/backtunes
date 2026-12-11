@@ -12,11 +12,11 @@ const size = (b?: number) => (b === undefined ? "" : b < 1000 ? `${b} B` : `${(b
 /** One line: when, what kind, which way, what, and how it went. */
 function Row({ l }: { l: Line }) {
   return (
-    <li className="flex gap-2 whitespace-nowrap">
-      <span className="text-muted">{time(l.at)}</span>
+    <li className="flex gap-2 md:whitespace-nowrap">
+      <span className="hidden text-muted sm:inline">{time(l.at)}</span>
       <span className={`w-16 shrink-0 ${COLORS[l.kind]}`}>{l.kind}</span>
       <span className="w-3 shrink-0 text-muted">{l.dir}</span>
-      <span className={`min-w-0 truncate ${l.ok ? "text-cream" : "text-live"}`}>
+      <span className={`min-w-0 break-words md:truncate ${l.ok ? "text-cream" : "text-live"}`}>
         {l.text}
         {l.count > 1 && <span className="text-muted"> ×{l.count}</span>}
         {l.note && <span className={l.ok ? "text-muted" : "text-live"}> · {l.note}</span>}
