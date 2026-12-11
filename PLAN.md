@@ -386,8 +386,6 @@ time is short.
   are kept (`useSamples.ts`, `clips.ts`).
 - **Every sound is tuned, also the noisy ones.** A clear pitch is re-sung on the chord like a voice. Anything else
   goes through a resonator at the chord note (`ringAt` in `voice.ts`). Before this, claps and noise ignored their height.
-- **MyInstants opens in a new tab.** Their API needs a key and their terms forbid automated searches of the site, so
-  the host downloads the sound there and drops it in. With a key, results could show inside the app.
 - **Guests see the Stage's screen:** on a computer the side panel with the tiger and QR code, on a phone the tiger
   in the header and an Invite button with the QR code and a share link (`Invite.tsx`).
 - **The home page shows the open room** with a join button.

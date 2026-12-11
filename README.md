@@ -36,7 +36,7 @@ Only the host can open the Stage. To host from another device, use **Copy host l
 4. Each guest gets **up to 10 dots**, fewer when more than 50 people share the room. One more replaces their oldest,
    so nobody takes over. At **500 dots** the room thins out to 50 over half a minute, and then fills up again.
 5. The host can **add sounds**: record a voice, choose audio files or drop them on the canvas. Any sound is tuned to
-   the music, and its height on the canvas picks the note. A search box opens MyInstants to find some.
+   the music, and its height on the canvas picks the note.
 6. The host picks one of five genres, can add dots too, and can move anyone's. Everything else is automatic: a built-in
    conductor moves through grooves, lifts and breakdowns, always at a steady tempo.
 7. The host **records** it: a full take with an intro and closing, or a one-minute loop.
