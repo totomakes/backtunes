@@ -21,7 +21,7 @@ function Row({ l }: { l: Line }) {
         {l.count > 1 && <span className="text-muted"> ×{l.count}</span>}
         {l.note && <span className={l.ok ? "text-muted" : "text-live"}> · {l.note}</span>}
       </span>
-      {l.ms !== undefined && <span className="ml-auto shrink-0 pl-2 text-muted tabular-nums">{l.ms} ms{l.bytes !== undefined && ` · ${size(l.bytes)}`}</span>}
+      {l.ms !== undefined && <span className="ml-auto shrink-0 pl-2 text-muted tabular-nums">{l.ms} ms{!!l.bytes && ` · ${size(l.bytes)}`}</span>}
     </li>
   );
 }
