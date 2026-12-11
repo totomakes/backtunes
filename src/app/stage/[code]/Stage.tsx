@@ -13,6 +13,7 @@ import { loadSound } from "@/lib/sound";
 import { Field } from "@/board/Field";
 import { Dancer } from "@/components/Dancer";
 import { CURSOR_MS, cursorTopic, pack, paceFor, unpack, type Cursor, type PackedCursor } from "@/lib/cursors";
+import { shareFor } from "@/lib/fullRoom";
 import { HOSTED_KEY, roomTopic, type Snapshot } from "@/lib/room";
 import { db } from "@/lib/supabase";
 import { useMyDots } from "@/lib/useMyDots";
@@ -46,8 +47,8 @@ function Qr({ text, className }: { text: string; className?: string }) {
 export function Stage({ code }: { code: string }) {
   const { room, userId, number, dots, people, error, online, setGenre, move, clear } = useStage(code);
   const roomId = room?.id;
-  const my = useMyDots(roomId, userId);
-  const pretend = usePretendPeople();
+  const my = useMyDots(roomId, userId, shareFor(people));
+  const pretend = usePretendPeople(people, dots.length);
   const engine = useRef<Engine | null>(null);
   /** Sound is coming out of this screen. The room itself plays either way. */
   const [playing, setPlaying] = useState(false);
@@ -239,7 +240,7 @@ export function Stage({ code }: { code: string }) {
     snapshot.current = () => {
       const at = score();
       const lap = playing ? engine.current!.lapSeconds : (60 / vibeOf(room!.vibe).bpm) * 4;
-      return { d: packDots(all), n: crowd, v: room!.vibe, b: at ? [(at.tick / STEPS_PER_BAR) % 1, lap] : null, k: at ? [at.seed, Math.round(at.tick * 100) / 100, at.beat ? 1 : 0] : null };
+      return { d: packDots(all), n: crowd, m: shareFor(people), v: room!.vibe, b: at ? [(at.tick / STEPS_PER_BAR) % 1, lap] : null, k: at ? [at.seed, Math.round(at.tick * 100) / 100, at.beat ? 1 : 0] : null };
     };
   });
   const crowdSize = useRef(0);

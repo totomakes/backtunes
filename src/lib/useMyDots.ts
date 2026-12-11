@@ -12,7 +12,7 @@ const SETTLE_MS = 3000;
 const FAILED = "That did not go through. Try again.";
 
 /** One person's dots. Shows each change at once, then saves it. Used by phones and by the host. */
-export function useMyDots(roomId: string | undefined, userId: string | undefined) {
+export function useMyDots(roomId: string | undefined, userId: string | undefined, limit = MAX_DOTS) {
   const [mine, setMine] = useState<Dot[]>([]);
   const [note, setNote] = useState("");
   /** Places these dots just left. The crowd picture still shows them there for a moment. */
@@ -26,15 +26,15 @@ export function useMyDots(roomId: string | undefined, userId: string | undefined
     lastTap.current = Date.now();
     const dot: Dot = { id: crypto.randomUUID(), userId, x, y, clipId };
     setMine((m) => {
-      setNote(clipId ? "Your voice is in. Drag it anywhere." : m.length >= MAX_DOTS ? "Your oldest dot moved here." : "");
-      return [...m, dot].slice(-MAX_DOTS);
+      setNote(clipId ? "Your voice is in. Drag it anywhere." : m.length >= limit ? "Your oldest dot moved here." : "");
+      return [...m, dot].slice(-limit);
     });
     const { error } = await db().from("dots").insert({ id: dot.id, room_id: roomId, x, y, clip_id: clipId ?? null });
     if (error) {
       setMine((m) => m.filter((d) => d.id !== dot.id));
       setNote(FAILED);
     }
-  }, [roomId, userId]);
+  }, [roomId, userId, limit]);
 
   const remove = useCallback(async (dot: Dot) => {
     // A voice note is work to redo, so one stray tap must not delete it.
@@ -70,5 +70,5 @@ export function useMyDots(roomId: string | undefined, userId: string | undefined
     ].slice(-MAX_DOTS));
   }, []);
 
-  return { mine, setMine, add, remove, move, sync, note, left, lastTap };
+  return { mine, setMine, add, remove, move, sync, note, setNote, left, lastTap };
 }

@@ -16,7 +16,7 @@ const demo: Dot[] = Array.from({ length: 60 }, (_, i) => ({ id: `demo-${i}`, use
 
 const STEPS = [
   { title: "Join", text: "Scan the QR code at the event, or join the live session here. No account and nothing to install." },
-  { title: "Tap", text: "Put a dot anywhere. Left to right is when it plays, low to high is its pitch. You get 10 dots, and you can drag them around." },
+  { title: "Tap", text: "Put a dot anywhere. Left to right is when it plays, low to high is its pitch. You get up to 10 dots, and you can drag them around." },
   { title: "Sing", text: "Record two seconds of your voice. It gets tuned to the music and lands on the canvas with everyone else's dots." },
 ];
 

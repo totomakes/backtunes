@@ -32,7 +32,8 @@ Only one room is open at a time. The home page shows it live, and anyone can joi
 2. Guests scan the **QR code**. No account, no app to install, any phone.
 3. Guests can also **record two seconds of their voice**. It is tuned to the music and lands
    on the field by itself. Any of your own dots can be dragged anywhere.
-4. Each guest gets **10 dots**. The 11th replaces their oldest, so nobody takes over.
+4. Each guest gets **up to 10 dots**, fewer when more than 50 people share the room. One more replaces their oldest,
+   so nobody takes over. At **500 dots** the room thins out to 50 over half a minute, and then fills up again.
 5. The host picks one of five genres, can add dots too, and can move anyone's. Everything else is automatic: a built-in
    conductor moves through grooves, lifts and breakdowns, always at a steady tempo.
 6. The host **records** it: a full take with an intro and closing, or a one-minute loop.
@@ -67,7 +68,7 @@ The code: [`field.ts`](src/audio/field.ts) (place to timing and height),
 Next.js and Tone.js (Web Audio) on Vercel, with Supabase for everything shared:
 
 - **Auth:** anonymous sign-in, so guests join from a QR code with no account.
-- **Postgres:** rooms, players, dots and recordings. Triggers enforce the 10-dot limit, and functions
+- **Postgres:** rooms, players, dots and recordings. Triggers enforce the dot limits, and functions
   handle joining, hosting and keeping to one open room.
 - **Row Level Security:** guests can only change their own dots, only the host can run the room, and voice
   recordings are readable only by their owner and the host.

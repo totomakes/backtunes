@@ -374,6 +374,10 @@ time is short.
 - **An open room always plays.** The Stage starts its sound by itself. If the browser wants a tap, or the
   host mutes the screen, the song keeps its own clock, so phones go on playing. A Stage that lost the spot
   while its laptop slept keeps asking for it, and plays again once the other room has closed.
+- **A room holds 500 dots.** Everyone gets up to 10, fewer past 50 people. At 500 the Stage removes the oldest,
+  15 a second, until 50 are left: everyone's newest first. Dots placed meanwhile stay. Each new dot then replaces
+  the longest-living of those 50, so everyone gets a turn, and the room grows again once they are all replaced.
+  The rules live in the database (`full_room.sql`); `src/lib/fullRoom.ts` repeats them for the pretend crowd.
 - **The home page shows the open room** with a join button.
 - **Live cursors.** Phones send theirs to the Stage only; it sends one merged list to everyone,
   paced to the plan's message limit (`NEXT_PUBLIC_REALTIME_BUDGET`).

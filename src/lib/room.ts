@@ -5,6 +5,8 @@ export interface Room {
   id: string;
   code: string;
   vibe: string;
+  /** The room was full, and is being brought back to 50 dots. */
+  thinning?: boolean;
 }
 
 /** What the Stage tells every phone. Short keys: this goes to 70+ phones again and again. */
@@ -13,6 +15,8 @@ export interface Snapshot {
   d: string;
   /** People in the room. */
   n: number;
+  /** Dots each person gets right now. */
+  m: number;
   /** Genre. */
   v: string;
   /** Lets a phone play along: random seed, position in 16ths, drums on. Null when stopped. */

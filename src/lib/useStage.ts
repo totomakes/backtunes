@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import type { Dot } from "@/audio/types";
 import { db, ensureUser } from "./supabase";
+import { ROOM_DOTS } from "./fullRoom";
 import { explain, joinRoom, loadDots, stageTopic, type Room } from "./room";
 
 /** Counted as "here" if the phone checked in during this window. */
@@ -23,6 +24,9 @@ export function useStage(code: string) {
   /** When the host last moved each dot, so late echoes do not pull it back. */
   const moved = useRef(new Map<string, number>());
   const [online, setOnline] = useState(true);
+  const [thinning, setThinning] = useState(false);
+  /** Removed dots, so a slower full read cannot bring them back. */
+  const gone = useRef(new Set<string>());
 
   useEffect(() => {
     let off = false;
@@ -42,16 +46,19 @@ export function useStage(code: string) {
       setUserId(id);
       setNumber(mine);
       setRoom(r);
+      if (r.thinning) setThinning(true);
 
       const refresh = async () => {
         const started = Date.now();
         const since = new Date(started - HERE_MS).toISOString();
-        const [all, here] = await Promise.all([
+        const [read, here, joined] = await Promise.all([
           loadDots(r.id),
           db().from("players").select("user_id", { count: "exact", head: true }).eq("room_id", r.id).gte("last_seen", since),
           joinRoom(code),
         ]);
         if (off) return;
+        if (joined.room.thinning) setThinning(true);
+        const all = read.filter((d) => !gone.current.has(d.id));
         // Keep a dot that arrived over the feed while this request was running.
         setDots((old) => {
           const ids = new Set(all.map((d) => d.id));
@@ -71,7 +78,10 @@ export function useStage(code: string) {
           if (Date.now() - (moved.current.get(dot.id) ?? 0) < 1500) return;
           setDots((all) => all.map((d) => (d.id === dot.id ? dot : d)));
         })
-        .on("broadcast", { event: "dot-removed" }, ({ payload }) => setDots((all) => all.filter((d) => d.id !== payload.id)))
+        .on("broadcast", { event: "dot-removed" }, ({ payload }) => {
+          gone.current.add(payload.id);
+          setDots((all) => all.filter((d) => d.id !== payload.id));
+        })
         .on("broadcast", { event: "cleared" }, () => setDots([]))
         .subscribe((s) => {
           if (off) return;
@@ -86,6 +96,21 @@ export function useStage(code: string) {
       if (channel) db().removeChannel(channel);
     };
   }, [code]);
+
+  // A full room goes back to 50 dots, a few each second. The database picks which.
+  const roomId = room?.id;
+  const full = dots.length >= ROOM_DOTS;
+  useEffect(() => {
+    if (!roomId || (!full && !thinning)) return;
+    const t = setInterval(async () => {
+      const { data } = await db().rpc("thin_dots", { room: roomId });
+      if (!data) return;
+      (data.gone as string[]).forEach((id) => gone.current.add(id));
+      setDots((all) => all.filter((d) => !gone.current.has(d.id)));
+      setThinning(!data.done);
+    }, 1000);
+    return () => clearInterval(t);
+  }, [roomId, full, thinning]);
 
   const setGenre = useCallback(async (vibe: string) => {
     if (!room) return;

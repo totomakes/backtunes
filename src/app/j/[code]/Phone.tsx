@@ -21,14 +21,19 @@ export function Phone({ code }: { code: string }) {
   const [crowd, setCrowd] = useState<{ dots: Dot[]; at: number }>({ dots: [], at: 0 });
   const [news, setNews] = useState<{ data: Snapshot; at: number } | null>(null);
   const snap = news?.data;
+  const limit = snap?.m ?? MAX_DOTS;
   const [error, setError] = useState<string | null>(null);
-  const { mine, setMine, add, remove, move, note, left, lastTap } = useMyDots(room?.id, me?.id);
+  const { mine, setMine, add, remove, move, note, setNote, left, lastTap } = useMyDots(room?.id, me?.id, limit);
   const pointers = useRef<Cursor[]>([]);
   const point = useCursorSender(room?.id, me?.number, snap?.n ?? 1);
   const clock = useRef<{ phase: number; lap: number; at: number } | null>(null);
 
+  const latestMine = useRef(mine);
+  useEffect(() => { latestMine.current = mine; }, [mine]);
+
   useEffect(() => {
     let off = false;
+    let checked = 0;
     let beat: ReturnType<typeof setInterval>;
     let channel: ReturnType<ReturnType<typeof db>["channel"]> | null = null;
     (async () => {
@@ -41,11 +46,25 @@ export function Phone({ code }: { code: string }) {
       setMine(all.filter((d) => d.userId === id));
       setCrowd({ dots: all.filter((d) => d.userId !== id), at: Date.now() });
 
+      // A full room thins out and the host can clear it, so check which of these dots are still there.
+      const recount = async () => {
+        checked = Date.now();
+        const { data } = await db().from("dots").select("id").eq("room_id", joined.room.id).eq("user_id", id);
+        if (!data || off || Date.now() - lastTap.current < 5000) return;
+        const still = new Set((data as { id: string }[]).map((d) => d.id));
+        if (latestMine.current.every((d) => still.has(d.id))) return;
+        setMine((m) => m.filter((d) => still.has(d.id)));
+        setNote("Your older dots made room for new ones. Tap to add more.");
+      };
+
       channel = db().channel(roomTopic(joined.room.id), { config: { private: true } })
         .on("broadcast", { event: "snapshot" }, ({ payload }) => {
           const s = payload as Snapshot;
           setNews({ data: s, at: Date.now() });
-          setCrowd({ dots: unpackDots(s.d), at: Date.now() });
+          const seen = unpackDots(s.d);
+          setCrowd({ dots: seen, at: Date.now() });
+          const missing = latestMine.current.some((m) => !seen.some((d) => Math.abs(m.x - d.x) < 0.012 && Math.abs(m.y - d.y) < 0.012));
+          if (missing && Date.now() - Math.max(checked, lastTap.current) > 5000) void recount();
           clock.current = s.b ? { phase: s.b[0], lap: s.b[1] * 1000, at: performance.now() } : null;
         })
         .on("broadcast", { event: "moved" }, ({ payload }) => {
@@ -60,9 +79,7 @@ export function Phone({ code }: { code: string }) {
       beat = setInterval(async () => {
         try {
           await joinRoom(code);
-          // The host may have cleared the field, so check what is still there.
-          const { data } = await db().from("dots").select("id").eq("room_id", joined.room.id).eq("user_id", id);
-          if (data && !off && Date.now() - lastTap.current > 5000) setMine((m) => m.filter((d) => data.some((x) => x.id === d.id)));
+          await recount();
         } catch (e) {
           if (!off && String((e as Error)?.message).includes("REMOVED")) setError(explain(e));
         }
@@ -73,7 +90,7 @@ export function Phone({ code }: { code: string }) {
       clearInterval(beat);
       if (channel) db().removeChannel(channel);
     };
-  }, [code, setMine, lastTap]);
+  }, [code, setMine, setNote, lastTap]);
 
   const otherPointers = useCallback(() => pointers.current, []);
   const beam = useCallback(() => {
@@ -118,7 +135,7 @@ export function Phone({ code }: { code: string }) {
       </header>
       <div className="relative min-h-0 flex-1">
         <Field className="absolute inset-0 size-full" dots={others} mine={mine} beam={beam} cursors={otherPointers} onCursor={point} onTap={add} onTapDot={remove} onMove={move}
-          label={`Open field. You have ${mine.length} of ${MAX_DOTS} dots. Tap anywhere to add one.`} />
+          label={`Open field. You have ${mine.length} of ${limit} dots. Tap anywhere to add one.`} />
         <button data-mute onClick={listen.toggleMute} aria-pressed={listen.muted} aria-label={listen.muted ? "Turn sound on" : "Mute"}
           className="absolute right-3 top-3 grid size-12 cursor-pointer place-items-center rounded-full border border-line bg-ink/70 text-cream">
           <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -129,7 +146,7 @@ export function Phone({ code }: { code: string }) {
       </div>
       <footer className="p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
         <div className="flex items-center gap-1.5" aria-hidden>
-          {Array.from({ length: MAX_DOTS }, (_, i) => (
+          {Array.from({ length: Math.max(limit, mine.length) }, (_, i) => (
             <span key={i} className={`h-2 flex-1 rounded-full ${i < mine.length ? "bg-cream" : "bg-line"}`} />
           ))}
         </div>
@@ -146,7 +163,7 @@ export function Phone({ code }: { code: string }) {
         </div>
         <p className="mt-3 min-h-10 text-sm text-muted" role="status">
           {voice.note || note || (mine.length === 0 ? "Tap anywhere. Left to right is time, low to high is pitch. Stack dots for a chord."
-            : `${mine.length} of ${MAX_DOTS} dots. Drag yours to move them, tap one to remove it.`)}
+            : `${mine.length} of ${limit} dots. Drag yours to move them, tap one to remove it.`)}
         </p>
       </footer>
     </main>

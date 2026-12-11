@@ -8,6 +8,8 @@ import { playerColor } from "@/lib/room";
 
 const CREAM = "244,236,219";
 const TURN = Math.PI * 2;
+/** How long a removed dot takes to disappear. */
+const FADE_MS = 1500;
 /** Colour by height, blended so the zones melt into each other. `up` is 0 at the bottom. */
 const STOPS: [number, number[]][] = [[0, [92, 141, 255]], [0.14, [92, 141, 255]], [0.33, [53, 199, 159]], [0.61, [255, 127, 80]], [0.9, [255, 216, 100]], [1.01, [255, 226, 140]]];
 const colorAt = (up: number) => {
@@ -69,6 +71,9 @@ export function Field(props: FieldProps) {
     let before = 0;
     let frame = 0;
     let first = true;
+    // Dots that were just removed, fading out where they were.
+    let shown = { dots: [] as Dot[], mine: undefined as Dot[] | undefined };
+    let fading: { dot: Dot; at: number }[] = [];
 
     const draw = (now: number) => {
       frame = requestAnimationFrame(draw);
@@ -195,6 +200,21 @@ export function Field(props: FieldProps) {
           g.stroke();
         }
       };
+      if (shown.dots !== p.dots || shown.mine !== p.mine) {
+        const here = new Set(everyone.map((d) => d.id));
+        // Ids without an owner come from positions, so a moved dot would look like a removed one.
+        for (const d of [...shown.dots, ...(shown.mine ?? [])]) if (d.userId && !here.has(d.id)) fading.push({ dot: d, at: now });
+        shown = { dots: p.dots, mine: p.mine };
+      }
+      fading = fading.filter((f) => now - f.at < FADE_MS);
+      for (const { dot, at } of fading) {
+        const left = 1 - (now - at) / FADE_MS;
+        const { x, y } = place(dot);
+        g.fillStyle = `rgba(${colorAt(1 - dot.y)},${0.5 * left})`;
+        g.beginPath();
+        g.arc(x, y, base * (0.5 + 0.5 * left), 0, TURN);
+        g.fill();
+      }
       for (const d of p.dots) paint(d, false);
       for (const d of p.mine ?? []) paint(d, true);
 
