@@ -53,12 +53,16 @@ export function useListen(snap: { data: Snapshot; at: number } | null, dots: Dot
   // Browsers only allow sound after a tap, so the first tap anywhere turns it on.
   useEffect(() => {
     if (!ready || on || muted) return;
+    const tap = (e: Event) => {
+      // If the very first tap is on mute, stay silent.
+      if (!(e.target as Element).closest?.("[data-mute]")) turnOn();
+    };
     // These two are the events an iPhone accepts as a tap.
-    window.addEventListener("touchend", turnOn);
-    window.addEventListener("click", turnOn);
+    window.addEventListener("touchend", tap);
+    window.addEventListener("click", tap);
     return () => {
-      window.removeEventListener("touchend", turnOn);
-      window.removeEventListener("click", turnOn);
+      window.removeEventListener("touchend", tap);
+      window.removeEventListener("click", tap);
     };
   }, [ready, on, muted, turnOn]);
 
