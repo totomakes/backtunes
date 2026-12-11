@@ -1,18 +1,26 @@
 import * as Tone from "tone";
-import { midiToHz, groovePad, pitchTable } from "./harmony";
+import { midiToHz, pitchTable } from "./harmony";
 import { planLoop, type Voice } from "./scheduler";
-import { LANES, STEPS_PER_BAR, laneOf, type Dot, type Lane, type Seat } from "./types";
+import { STEPS_PER_BAR, type Dot, type Lane, type Seat } from "./types";
 import { seat } from "./field";
 import { vibeOf, type Vibe } from "./vibes";
 import { tuneRate } from "./voice";
 import { SECTION_BARS, drumsAt, sectionAt, type Section } from "./conductor";
 import { Tape } from "./tape";
+import { Drumkit, KITS, playNote, type Patch } from "./patches";
 
 /** A note that just sounded, for the visuals. `time` is on the audio clock. */
 export interface Hit {
   time: number;
   lane: Lane;
   dots: Seat[];
+}
+
+/** The state of the music at one moment. `tick` counts 16ths from the start, with a fraction. */
+export interface Score {
+  seed: number;
+  tick: number;
+  beat: boolean;
 }
 
 export interface Clip {
@@ -41,24 +49,29 @@ const TAIL_SECONDS = 3.5;
 /** Most voice notes sounding together. A new one fades out the oldest. */
 const MAX_CLIPS = 3;
 const OPEN = 18000;
+/** Make-up gain after the compressor. */
+const LEVEL = 1.6;
 
-/** Reverb impulse: decaying stereo noise, darker towards the tail. Built in code, so nothing to download. */
-function impulse(seconds: number): Tone.ToneAudioBuffer {
+/** A faint triangle tone under sung notes, gluing the voice to the chord. */
+const SHIMMER: Patch = { oscs: [{ type: "triangle", ratio: 1 }], peak: 0.11, attack: 0.02, length: 0.6 };
+/** Longest a voice note rings, so a crowd of them stays clear. */
+const CLIP_SECONDS = 0.95;
+
+/** Reverb impulse: two seconds of decaying stereo noise. Built in code, so nothing to download. */
+function impulse(seconds: number, decay: number): Tone.ToneAudioBuffer {
   const rate = Tone.getContext().sampleRate;
-  const make = () => {
-    let low = 0;
-    return Float32Array.from({ length: Math.round(seconds * rate) }, (_, i) => {
-      const t = i / rate / seconds;
-      low += (Math.random() * 2 - 1 - low) * (0.5 - 0.42 * t);
-      return low * (1 - t) ** 3.2 * Math.min(1, i / (rate * 0.012));
-    });
-  };
+  const n = Math.round(seconds * rate);
+  const make = () => Float32Array.from({ length: n }, (_, i) => (Math.random() * 2 - 1) * (1 - i / n) ** decay);
   return Tone.ToneAudioBuffer.fromArray([make(), make()]);
 }
 
 /**
- * The Stage's instrument. Plays the base groove, asks the scheduler which dots sound on each
+ * The Stage's instrument. Plays the drums, asks the scheduler which dots sound on each
  * step, turns rows into pitches for the current chord, and mixes it all.
+ *
+ * MUSICAL REFACTOR: master bus, effects, instruments and voice playback follow the SonicCanvas
+ * replication spec (sections 5 and 6.3), written by another model. The base is drums only, so
+ * every note you hear comes from a dot.
  */
 export class Engine {
   /** Kept so nodes made later land in the same context, live or offline. */
@@ -80,68 +93,32 @@ export class Engine {
   private lap = 0;
   private beat = true;
   private hits: Hit[] = [];
-  private marks: { time: number; step: number; bar: number }[] = [];
+  private marks: { time: number; step: number; bar: number; tick: number }[] = [];
   private clips = new Map<string, Clip>();
   private ringing: { source: Tone.ToneBufferSource; hz: number; row: number; until: number }[] = [];
 
-  private master = new Tone.Gain(0.9);
+  private master = new Tone.Gain(1);
   private sweep = new Tone.Filter({ frequency: OPEN, type: "lowpass", rolloff: -24 });
-  private glue = new Tone.Compressor({ threshold: -14, ratio: 6, attack: 0.006, release: 0.16, knee: 8 });
+  private glue = new Tone.Compressor({ threshold: -14, ratio: 6, attack: 0.004, release: 0.16, knee: 18 });
   private limit = new Tone.Limiter(-1);
-  private volume = new Tone.Gain(1);
   readonly meter = new Tone.Analyser("fft", 128);
 
   private drums = new Tone.Gain(1);
-  private duck = new Tone.Gain(1);
-  private groove = new Tone.Gain(1);
   private crowd = new Tone.Gain(1);
-  private toReverb = new Tone.Gain(0.3);
-  private toDelay = new Tone.Gain(0.2);
-  private delay = new Tone.FeedbackDelay({ delayTime: 0.36, feedback: 0.36, wet: 1 });
-
-  private kick = new Tone.MembraneSynth({
-    pitchDecay: 0.03, octaves: 5.5, volume: -10,
-    envelope: { attack: 0.001, decay: 0.32, sustain: 0, release: 0.05 },
-  });
-  private clapTone = new Tone.Filter({ frequency: 1500, type: "bandpass", Q: 0.8 });
-  private clap = new Tone.NoiseSynth({ noise: { type: "white" }, volume: -8, envelope: { attack: 0.001, decay: 0.16, sustain: 0 } });
-  private hatTone = new Tone.Filter({ frequency: 8000, type: "highpass" });
-  private hat = new Tone.NoiseSynth({ noise: { type: "white" }, volume: -15, envelope: { attack: 0.001, decay: 0.035, sustain: 0 } });
-  private openHat = new Tone.NoiseSynth({ noise: { type: "white" }, volume: -17, envelope: { attack: 0.002, decay: 0.16, sustain: 0 } });
-
-  private bass = new Tone.MonoSynth({
-    oscillator: { type: "sawtooth" }, volume: -14,
-    envelope: { attack: 0.005, decay: 0.2, sustain: 0.5, release: 0.08 },
-    filter: { type: "lowpass", rolloff: -24, Q: 1.5 },
-    filterEnvelope: { attack: 0.004, decay: 0.18, sustain: 0.25, release: 0.1, baseFrequency: 110, octaves: 2.6 },
-  });
-  private chordTone = new Tone.Filter({ frequency: 2400, type: "lowpass" });
-  private chords = new Tone.PolySynth(Tone.Synth, {
-    oscillator: { type: "fatsawtooth", count: 2, spread: 24 }, volume: -30,
-    envelope: { attack: 0.3, decay: 0.5, sustain: 0.8, release: 0.8 },
-  });
-
-  private lanes = Object.fromEntries(
-    LANES.map((l) => [l.id, {
-      filter: new Tone.Filter({ frequency: 4000, type: "lowpass" }),
-      pan: new Tone.Panner({ pan: { bass: 0, pad: -0.22, lead: 0.12, sparkle: 0.32 }[l.id], channelCount: 2 }),
-    }]),
-  ) as Record<Lane, { filter: Tone.Filter; pan: Tone.Panner }>;
-  private pad = new Tone.PolySynth(Tone.Synth, {
-    oscillator: { type: "fattriangle", count: 2, spread: 14 }, volume: -7,
-    envelope: { attack: 0.07, decay: 0.3, sustain: 0.5, release: 0.5 },
-  });
-  private lead = new Tone.PolySynth(Tone.Synth, {
-    oscillator: { type: "fattriangle", count: 2, spread: 10 }, volume: -2,
-    envelope: { attack: 0.004, decay: 0.22, sustain: 0.06, release: 0.3 },
-  });
-  private sparkle = new Tone.PolySynth(Tone.FMSynth, {
-    harmonicity: 3.01, modulationIndex: 2.2, volume: -8,
-    envelope: { attack: 0.002, decay: 0.35, sustain: 0, release: 0.5 },
-    modulationEnvelope: { attack: 0.002, decay: 0.12, sustain: 0, release: 0.2 },
-  });
-  private voiceBus = new Tone.Gain(0.85);
-  private chopBus = new Tone.Filter({ frequency: 500, type: "highpass" });
+  private duck = new Tone.Gain(1);
+  private toReverb = new Tone.Gain(0.34);
+  private toDelay = new Tone.Gain(0.25);
+  private delay = new Tone.FeedbackDelay({ delayTime: 0.375, feedback: 0.32, wet: 1 });
+  private kit = new Drumkit(this.ctx, this.drums, this.toReverb);
+  private lanes: Record<Lane, Tone.Panner> = {
+    bass: new Tone.Panner({ pan: 0, channelCount: 2 }),
+    pad: new Tone.Panner({ pan: -0.2, channelCount: 2 }),
+    lead: new Tone.Panner({ pan: 0.12, channelCount: 2 }),
+    sparkle: new Tone.Panner({ pan: 0.3, channelCount: 2 }),
+  };
+  /** Sung notes lose their rumble, claps and "tss" keep only their snap. */
+  private sung = new Tone.Filter({ frequency: 180, type: "highpass" });
+  private snap = new Tone.Filter({ frequency: 1400, type: "highpass" });
 
   private tape: Tape | null = null;
   private take: { kind: "full" | "loop"; start: number; crowdBars: number; startTime: number; finish: boolean } | null = null;
@@ -150,50 +127,32 @@ export class Engine {
   onTakeDone: (r: TakeResult) => void = () => {};
 
   constructor() {
-    const { pan } = this.lanes.lead;
-    // Master: rumble cut -> sweep (intro and closing) -> compressor -> limiter.
+    // Master: rumble cut -> sweep (intro and closing) -> compressor -> level -> limiter.
     const rumble = new Tone.Filter({ frequency: 32, type: "highpass" });
-    this.master.chain(rumble, this.sweep, this.glue, this.limit);
-    this.limit.connect(this.volume);
+    this.master.chain(rumble, this.sweep, this.glue, new Tone.Gain(LEVEL), this.limit);
+    this.limit.toDestination();
     this.limit.connect(this.meter);
-    this.volume.toDestination();
 
     const reverb = new Tone.Convolver({ normalize: true });
-    reverb.buffer = impulse(3.2);
-    this.toReverb.chain(reverb, this.master);
-    this.toDelay.chain(this.delay, this.master);
+    reverb.buffer = impulse(2, 2.7);
+    this.toReverb.chain(reverb, new Tone.Filter({ frequency: 4200, type: "lowpass" }), this.master);
+    this.toDelay.chain(this.delay, new Tone.Filter({ frequency: 1600, type: "bandpass" }), this.master);
 
-    // Drums stay dry and never duck.
+    // Drums stay dry. Everything from the dots ducks a little under the kick.
     this.drums.connect(this.master);
-    this.kick.connect(this.drums);
-    this.clap.chain(this.clapTone, this.drums);
-    this.clapTone.connect(this.toReverb);
-    this.hat.connect(this.hatTone);
-    this.openHat.connect(this.hatTone);
-    this.hatTone.connect(this.drums);
-
-    // Everything tonal goes through the duck, so the kick always has room.
-    this.duck.connect(this.master);
-    this.groove.connect(this.duck);
-    this.crowd.connect(this.duck);
-    this.chords.chain(this.chordTone, this.groove);
-    this.chordTone.connect(this.toReverb);
-    this.bass.chain(this.lanes.bass.filter, this.duck);
-
-    this.pad.connect(this.lanes.pad.filter);
-    this.lead.connect(this.lanes.lead.filter);
-    this.sparkle.connect(this.lanes.sparkle.filter);
-    for (const id of ["pad", "lead", "sparkle"] as const) {
-      this.lanes[id].filter.chain(this.lanes[id].pan, this.crowd);
+    this.crowd.chain(this.duck, this.master);
+    for (const lane of Object.values(this.lanes)) lane.connect(this.crowd);
+    this.sung.connect(this.lanes.lead);
+    this.snap.connect(this.lanes.sparkle);
+    // The sends follow the crowd's level, so an intro without the crowd has no ghost echoes.
+    const [wet, echo] = [new Tone.Gain(1), new Tone.Gain(1)];
+    this.lanes.pad.connect(wet);
+    for (const lane of [this.lanes.lead, this.lanes.sparkle]) {
+      lane.connect(wet);
+      lane.connect(echo);
     }
-    // Cut the rumble and handling noise out of sung notes.
-    this.voiceBus.chain(new Tone.Filter({ frequency: 180, type: "highpass" }), pan);
-    this.chopBus.connect(this.lanes.sparkle.pan);
-    const send = new Tone.Gain(0.8);
-    this.crowd.connect(send);
-    send.connect(this.toReverb);
-    this.lanes.lead.pan.connect(this.toDelay);
-    this.lanes.sparkle.pan.connect(this.toDelay);
+    wet.connect(this.toReverb);
+    echo.connect(this.toDelay);
 
     this.applyVibe();
     Tone.getTransport().scheduleRepeat((time) => this.onStep(time), "16n", 0);
@@ -201,20 +160,68 @@ export class Engine {
 
   // Control ---------------------------------------------------------------
 
-  /** Must be called from a tap: browsers refuse to make sound otherwise. */
-  async start() {
+  /**
+   * Must be called from a tap, with nothing awaited before it: browsers refuse sound otherwise.
+   * `follow` joins another engine mid-song. `record` is only needed on the Stage.
+   */
+  async start({ follow, record = true }: { follow?: Score; record?: boolean } = {}) {
     const nav = navigator as Navigator & { audioSession?: { type: string } };
+    // Plays even when an iPhone's silent switch is on.
     if (nav.audioSession) nav.audioSession.type = "playback";
+    const asked = performance.now();
     await Tone.start();
-    this.tape ??= await Tape.create(this.limit).catch(() => null);
-    this.tick = this.lapStep = this.lap = 0;
+    if (record) this.tape ??= await Tape.create(this.limit).catch(() => null);
+    this.openUp(Tone.now());
+    if (follow) {
+      const late = (performance.now() - asked) / 1000;
+      this.join({ ...follow, tick: follow.tick + late / (15 / this.tempo) });
+    } else {
+      this.play(0, 0.1);
+    }
+  }
+
+  private play(tick: number, delay: number) {
+    const transport = Tone.getTransport();
+    if (transport.state === "started") transport.stop();
+    this.tick = tick;
     this.marks = [];
     this.hits = [];
-    this.openUp(Tone.now());
     this.placedAt.clear();
-    this.setSection(0);
-    Tone.getTransport().start("+0.1");
+    this.restUntilBar = -1;
+    this.setSection(tick);
+    this.dirty = true;
+    transport.start(`+${delay}`);
   }
+
+  /** What another engine needs to play the same thing at the same moment. */
+  score(): Score | null {
+    const at = this.position();
+    return at && { seed: this.seed, tick: at.tick, beat: this.beat };
+  }
+
+  /** Line up with another engine. Starts on the next whole step. */
+  join({ seed, tick, beat }: Score) {
+    this.seed = seed;
+    this.beat = beat;
+    // A little ahead, so the first step can still be scheduled on time.
+    const step = 15 / this.tempo;
+    const next = Math.ceil(tick + 0.15 / step);
+    this.play(next, (next - tick) * step);
+  }
+
+  /** Re-align if this engine has wandered off. Small gaps are network jitter, so they are left alone. */
+  keepUp(other: Score) {
+    const here = this.position();
+    this.beat = other.beat;
+    if (!here || Tone.getTransport().state !== "started") return;
+    const off = Math.abs(here.tick - other.tick) * (15 / this.tempo);
+    this.offBy = off > 0.18 ? this.offBy + 1 : 0;
+    if (this.seed !== other.seed || this.offBy >= 2) {
+      this.offBy = 0;
+      this.join(other);
+    }
+  }
+  private offBy = 0;
 
   stop() {
     Tone.getTransport().stop();
@@ -224,6 +231,10 @@ export class Engine {
     this.take = null;
     this.tape?.stop();
     this.onTake(null);
+  }
+
+  get playing() {
+    return Tone.getTransport().state === "started";
   }
 
   get canRecord() {
@@ -243,17 +254,25 @@ export class Engine {
     this.applyVibe();
   }
 
-  /** Drums on or off. The low pulse and the crowd keep playing. */
+  /** Drums on or off. The dots keep playing. */
   setBeat(on: boolean) {
     this.beat = on;
   }
 
-  private setSection(bar: number) {
-    this.section = sectionAt(Math.floor(bar / SECTION_BARS), this.seed, this.vibe);
-    this.lapStep = 0;
+  /**
+   * Everything here follows from the seed and the tick alone, so a phone that joins late lands in
+   * the same section, on the same lap, as the Stage.
+   */
+  private setSection(tick: number) {
+    const length = SECTION_BARS * STEPS_PER_BAR;
+    const n = Math.floor(tick / length);
+    this.section = sectionAt(n, this.seed, this.vibe);
+    const into = (tick - n * length) * this.section.speed;
+    this.lap = n * 1000 + Math.floor(into / this.steps);
+    this.lapStep = into % this.steps;
     this.dirty = true;
-    this.toReverb.gain.rampTo(this.vibe.reverb * this.section.space, 0.4);
-    this.toDelay.gain.rampTo(this.vibe.delay * this.section.space, 0.4);
+    this.toReverb.gain.rampTo(0.34 * this.section.space, 0.4);
+    this.toDelay.gain.rampTo(0.25 * this.section.space, 0.4);
   }
 
   setDots(dots: Dot[]) {
@@ -276,14 +295,14 @@ export class Engine {
   // Read by the visuals ---------------------------------------------------
 
   /** Where the beam is right now, as heard (not as scheduled). `phase` is 0-1 from left to right. */
-  position(): { phase: number; bar: number; chord: string } | null {
+  position(): { phase: number; tick: number } | null {
     if (Tone.getTransport().state !== "started") return null;
     const now = this.ctx.immediate();
     while (this.marks.length > 1 && this.marks[1].time <= now) this.marks.shift();
     const m = this.marks[0];
     if (!m || m.time > now) return null;
     const into = Math.min(1, (now - m.time) / this.stepSeconds);
-    return { phase: ((m.step + into) / this.steps) % 1, bar: m.bar, chord: this.vibe.chords[m.bar % 4].name };
+    return { phase: ((m.step + into) / this.steps) % 1, tick: m.tick + into / this.section.speed };
   }
 
   private get stepSeconds() {
@@ -389,9 +408,11 @@ export class Engine {
       } else if (into === closing + 2) {
         this.drums.gain.rampTo(0, 0.05, time);
       } else if (into === closing + CLOSING_BARS) {
-        // One last home chord, left to ring. The groove rests until it is saved.
-        this.strike(this.vibe.chords.length * 100, time, four / 4);
-        this.bass.triggerAttackRelease(midiToHz(this.pitches[0][0]), four / 5, time, 0.7);
+        // One last home chord, left to ring. Everything rests until it is saved.
+        const home = this.pitches[0];
+        const kit = KITS[this.vibe.kit];
+        for (const row of [3, 4, 5]) playNote(this.ctx, this.lanes.pad, KITS.synth.pad, midiToHz(home[row]), 0.9, time, 0.3, 3.5);
+        playNote(this.ctx, this.lanes.bass, kit.bass, midiToHz(home[0]), 1, time, 0, 4);
         this.restUntilBar = bar + Math.ceil((TAIL_SECONDS + 0.5) / (four / 4));
         this.saveTake(t.startTime, time + TAIL_SECONDS);
         return;
@@ -428,12 +449,9 @@ export class Engine {
   }
 
   private applyVibe() {
-    const v = this.vibe;
-    this.pitches = pitchTable(v);
+    this.pitches = pitchTable(this.vibe);
     this.applyTempo();
-    this.setSection(Math.floor(this.tick / STEPS_PER_BAR));
-    this.chordTone.frequency.value = v.padCutoff;
-    this.pad.set({ envelope: { attack: Math.max(0.07, v.padAttack * 0.6) } });
+    this.setSection(Math.floor(this.tick / STEPS_PER_BAR) * STEPS_PER_BAR);
   }
 
   private get steps() {
@@ -461,7 +479,7 @@ export class Engine {
 
     if (step === 0) {
       if (this.nextVibe) this.swapVibe();
-      if (bar % SECTION_BARS === 0) this.setSection(bar);
+      if (bar % SECTION_BARS === 0) this.setSection(tick);
       this.retuneRinging(bar, time);
       this.arrange(bar, time);
       if (bar === this.restUntilBar) this.openUp(time);
@@ -471,7 +489,7 @@ export class Engine {
     const speed = this.section.speed;
     for (let k = 0; k < speed; k++) {
       const when = time + (k * sixteenth) / speed;
-      this.marks.push({ time: when, step: this.lapStep, bar });
+      this.marks.push({ time: when, step: this.lapStep, bar, tick: tick + k / speed });
       const plan = this.planFor(this.lap);
       if (!resting) this.playCrowd(plan[this.lapStep], this.lapStep, bar, when, sixteenth / speed);
       if (++this.lapStep >= this.steps) {
@@ -484,95 +502,58 @@ export class Engine {
     if (this.hits.length > 512) this.hits.splice(0, 256);
   }
 
-  private strike(bar: number, time: number, seconds: number) {
-    const notes = groovePad(this.vibe, bar).map(midiToHz);
-    this.chords.triggerAttackRelease(notes, seconds, time, 0.8);
-  }
-
-  /** The base: drums, a low root and a faint bed under them. No tune. */
+  /** The base: drums only. */
   private playGroove(step: number, bar: number, time: number, sixteenth: number) {
-    const { pulse, pump } = this.vibe;
-    const { kick, clap, hat, openHat } = this.beat
-      ? drumsAt(this.vibe, this.section, bar, step, this.seed)
-      : { kick: 0, clap: 0, hat: 0, openHat: 0 };
-    if (kick) {
-      this.kick.triggerAttackRelease("F1", 0.2, time, kick);
-      if (pump) {
+    if (!this.beat) return;
+    const d = drumsAt(this.vibe, this.section, bar, step, this.seed);
+    if (d.kick) {
+      this.kit.kick(d.kick, time);
+      if (this.vibe.pump) {
         const g = this.duck.gain;
         g.cancelScheduledValues(time);
         g.setValueAtTime(1, time);
-        g.linearRampToValueAtTime(1 - pump, time + 0.012);
+        g.linearRampToValueAtTime(1 - this.vibe.pump, time + 0.012);
         g.linearRampToValueAtTime(1, time + sixteenth * 3.2);
       }
     }
-    if (clap) this.clap.triggerAttackRelease(0.12, time, clap);
-    if (hat) this.hat.triggerAttackRelease(0.03, time, hat);
-    if (openHat) this.openHat.triggerAttackRelease(0.12, time, openHat);
-    if (step === 0) this.strike(bar, time, sixteenth * 15);
-
-    // Once the crowd's own bass is busy enough, the pulse steps back.
-    const crowdBass = this.plan.filter((s) => s.some((v) => v.lane === "bass")).length / this.section.lapBars;
-    if (pulse[step] === "x" && crowdBass < 3 && !this.bassBusy(time)) {
-      const long = pulse.indexOf("x") === pulse.lastIndexOf("x");
-      this.playBass(this.pitches[bar % 4][0], sixteenth * (long ? 14 : 1.8), time, 0.7, 0);
-    }
+    if (d.clap) this.kit.clap(d.clap, time);
+    if (d.hat) this.kit.hat(d.hat, time);
+    if (d.guiro) this.kit.guiro(d.guiro, time, step % 4 === 0);
+    if (d.congaHigh) this.kit.congaHigh(d.congaHigh, time);
+    if (d.congaLow) this.kit.congaLow(d.congaLow, time);
   }
 
-  private bassAt = -1;
-  private bassBusy(time: number) {
-    return Math.abs(this.bassAt - time) < 0.01;
-  }
-  private playBass(midi: number, seconds: number, time: number, velocity: number, brightness: number) {
-    if (time <= this.bassAt + 0.005) return;
-    this.bassAt = time;
-    this.lanes.bass.filter.frequency.setValueAtTime(700 + 900 * brightness, time);
-    this.bass.triggerAttackRelease(midiToHz(midi), seconds, time, velocity);
-  }
-
-  private playCrowd(voices: Voice[], step: number, bar: number, time: number, sixteenth: number) {
-    const silent = this.take?.kind === "full" && bar - this.take.start >= 0 && bar - this.take.start < INTRO_BARS;
-    const beat = time;
+  private playCrowd(voices: Voice[], step: number, bar: number, beat: number, sixteenth: number) {
+    const into = this.take?.kind === "full" ? bar - this.take.start : -1;
+    if (into >= 0 && into < INTRO_BARS) return;
+    const kit = KITS[this.vibe.kit];
     for (const v of voices) {
-      if (silent) break;
       // Keep up to a quarter step of how people really tapped. Loose, never late. Bass stays tight.
       const time = beat + (v.lane === "bass" ? 0 : v.lean * 0.25 * sixteenth);
-      const midi = this.pitches[bar % 4][v.row];
-      const hz = midiToHz(midi);
-      // Lean on the beat a little: a flat velocity is what makes sequencers sound like machines.
-      const accent = step % 4 === 0 ? 1 : step % 2 === 0 ? 0.86 : 0.74;
-      const velocity = Math.min(1, v.gain * accent);
+      const hz = midiToHz(this.pitches[bar % 4][v.row]);
+      // Lean on the beat a little: a flat strength is what makes sequencers sound like machines.
+      const gain = v.gain * (step % 4 === 0 ? 1 : step % 2 === 0 ? 0.9 : 0.8);
       const clip = v.clipId ? this.clips.get(v.clipId) : undefined;
-      if (clip) this.playClip(clip, v.row, hz, velocity, time, sixteenth);
-
-      const open = this.lanes[v.lane].filter.frequency;
-      if (v.lane === "bass") {
-        this.playBass(midi, sixteenth * 1.8, time, velocity, v.brightness);
-      } else if (v.lane === "pad") {
-        open.setTargetAtTime(1300 + 2200 * v.brightness, time, 0.02);
-        this.pad.triggerAttackRelease(hz, sixteenth * 3.5, time, velocity);
-      } else if (v.lane === "lead") {
-        open.setTargetAtTime(2600 + 4000 * v.brightness, time, 0.01);
-        // Under a voice note the synth is only a faint shimmer that glues it to the chord.
-        this.lead.triggerAttackRelease(hz, clip ? sixteenth * 4 : sixteenth * 1.5, time, clip ? velocity * 0.35 : velocity);
-      } else if (!clip) {
-        open.setTargetAtTime(6000 + 6000 * v.brightness, time, 0.01);
-        this.sparkle.triggerAttackRelease(hz, sixteenth, time, velocity);
+      if (clip) {
+        this.playClip(clip, v.row, hz, gain, time);
+        if (clip.melodic) playNote(this.ctx, this.toReverb, SHIMMER, hz, gain, time);
+      } else {
+        playNote(this.ctx, this.lanes[v.lane], kit[v.lane], hz, gain, time, v.brightness);
       }
       this.hits.push({ time, lane: v.lane, dots: v.dots });
     }
   }
 
-  private playClip(clip: Clip, row: number, hz: number, velocity: number, time: number, sixteenth: number) {
-    const melodic = clip.melodic && laneOf(row).id !== "sparkle";
+  private playClip(clip: Clip, row: number, hz: number, gain: number, time: number) {
     this.ringing = this.ringing.filter((r) => r.until > time);
     while (this.ringing.length >= MAX_CLIPS) this.ringing.shift()!.source.stop(time + 0.06);
-    const rate = melodic ? tuneRate(clip.hz, hz) : 1;
-    const seconds = Math.min(clip.buffer.duration / rate, sixteenth * STEPS_PER_BAR);
-    const gain = new Tone.Gain({ context: this.ctx, gain: Math.min(1, velocity * 1.15) }).connect(melodic ? this.voiceBus : this.chopBus);
-    const source = new Tone.ToneBufferSource({ context: this.ctx, url: clip.buffer, playbackRate: rate, fadeIn: 0.005, fadeOut: 0.06 }).connect(gain);
-    source.onended = () => { source.dispose(); gain.dispose(); };
+    const rate = clip.melodic ? tuneRate(clip.hz, hz) : 1;
+    const seconds = Math.min(clip.buffer.duration / rate, CLIP_SECONDS);
+    const amp = new Tone.Gain({ context: this.ctx, gain: gain * 0.55 }).connect(clip.melodic ? this.sung : this.snap);
+    const source = new Tone.ToneBufferSource({ context: this.ctx, url: clip.buffer, playbackRate: rate, fadeIn: 0.005, fadeOut: 0.08 }).connect(amp);
+    source.onended = () => { source.dispose(); amp.dispose(); };
     source.start(time, 0, seconds * rate);
-    this.ringing.push({ source, hz: melodic ? clip.hz : 0, row, until: time + seconds });
+    this.ringing.push({ source, hz: clip.melodic ? clip.hz : 0, row, until: time + seconds });
   }
 
   /** A voice note still sounding when the chord changes glides to its new note. */

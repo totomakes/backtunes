@@ -54,17 +54,19 @@ export function sectionAt(n: number, seed: number, vibe: Vibe): Section {
 
 /** Drum velocities for one step, with small changes from bar to bar and a fill before each new section. */
 export function drumsAt(vibe: Vibe, section: Section, bar: number, step: number, seed: number) {
-  const at = (p: string) => (p[step] === "." ? 0 : Number(p[step]) / 9);
+  const at = (p?: string) => (!p || p[step] === "." ? 0 : Number(p[step]) / 9);
   const dice = chance(seed, 1000 + bar * STEPS_PER_BAR + step);
-  const last = bar % SECTION_BARS === SECTION_BARS - 1;
-  const rolling = last && step >= 12 && !vibe.calm;
-  let hat = at(vibe.drums.hat);
-  if (hat && dice < 0.12) hat = 0;
-  else if (!hat && vibe.drums.hat.includes("2") && dice > (section.busyHats ? 0.55 : 0.93)) hat = 0.2;
+  const rolling = bar % SECTION_BARS === SECTION_BARS - 1 && step >= 12 && !vibe.calm;
+  const roll = 0.4 + (step - 12) * 0.2;
+  const { drums } = vibe;
+  let hat = at(drums.hat);
+  if (drums.hat && !hat && !vibe.calm && dice > (section.busyHats ? 0.45 : 0.92)) hat = 0.45;
   return {
-    kick: section.kick && !rolling ? at(vibe.drums.kick) : 0,
-    clap: rolling ? 0.3 + (step - 12) * 0.15 : at(vibe.drums.clap),
+    kick: section.kick && !rolling ? at(drums.kick) : 0,
+    clap: rolling && drums.clap ? roll : at(drums.clap),
     hat,
-    openHat: section.kick ? at(vibe.drums.openHat) : 0,
+    guiro: at(drums.guiro),
+    congaHigh: rolling && drums.congaHigh ? roll : at(drums.congaHigh),
+    congaLow: at(drums.congaLow),
   };
 }

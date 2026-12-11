@@ -3,6 +3,8 @@
 import { useEffect, useRef } from "react";
 import type { Hit } from "@/audio/engine";
 import { LANES, type Dot } from "@/audio/types";
+import { CURSOR_MS, type Cursor } from "@/lib/cursors";
+import { playerColor } from "@/lib/room";
 
 const CREAM = "244,236,219";
 const TURN = Math.PI * 2;
@@ -30,6 +32,10 @@ export interface FieldProps {
   hits?: () => Hit[];
   /** 0-1 loudness, makes the colours breathe. */
   energy?: () => number;
+  /** Everyone else's pointers right now. Called every frame. */
+  cursors?: () => Cursor[];
+  /** This person's pointer moved. */
+  onCursor?: (x: number, y: number) => void;
   onTap?: (x: number, y: number) => void;
   onTapDot?: (dot: Dot) => void;
   /** Dragging one of `mine`. `done` is true when the finger lifts. */
@@ -57,6 +63,8 @@ export function Field(props: FieldProps) {
     let threads: { points: { x: number; y: number }[]; at: number }[] = [];
     let lastHit: { dot: Dot; at: number }[] = [];
     let lastPhase: number | null = null;
+    const glide = new Map<number, { x: number; y: number }>();
+    let before = 0;
     let frame = 0;
     let first = true;
 
@@ -187,6 +195,47 @@ export function Field(props: FieldProps) {
       };
       for (const d of p.dots) paint(d, false);
       for (const d of p.mine ?? []) paint(d, true);
+
+      // Other people's pointers. Positions arrive a few times a second and glide in between.
+      const ease = 1 - Math.exp(-(now - before) / 110);
+      before = now;
+      const seen = new Set<number>();
+      const clock = Date.now();
+      for (const c of p.cursors?.() ?? []) {
+        const age = clock - c.at;
+        if (age > CURSOR_MS) continue;
+        seen.add(c.n);
+        const pos = glide.get(c.n) ?? { x: c.x, y: c.y };
+        pos.x += (c.x - pos.x) * (still ? 1 : ease);
+        pos.y += (c.y - pos.y) * (still ? 1 : ease);
+        glide.set(c.n, pos);
+        const [x, y] = [pos.x * w, pos.y * h];
+        const s = Math.max(1, Math.min(1.5, side / 560));
+        g.globalAlpha = Math.min(1, (CURSOR_MS - age) / 1200);
+        g.fillStyle = playerColor(Math.abs(c.n));
+        g.strokeStyle = "#0e1513";
+        g.lineWidth = 1.5;
+        g.beginPath();
+        g.moveTo(x, y);
+        g.lineTo(x + 4.5 * s, y + 15 * s);
+        g.lineTo(x + 7.5 * s, y + 8.5 * s);
+        g.lineTo(x + 14 * s, y + 7 * s);
+        g.closePath();
+        g.fill();
+        g.stroke();
+        if (c.n > 0) {
+          g.font = `700 ${11 * s}px ${getComputedStyle(el).fontFamily}`;
+          const text = String(c.n);
+          const wide = g.measureText(text).width + 10 * s;
+          g.beginPath();
+          g.roundRect(x + 11 * s, y + 13 * s, wide, 17 * s, 8.5 * s);
+          g.fill();
+          g.fillStyle = "#0e1513";
+          g.fillText(text, x + 16 * s, y + 22 * s);
+        }
+      }
+      for (const n of glide.keys()) if (!seen.has(n)) glide.delete(n);
+      g.globalAlpha = 1;
       if (everyone.length) first = false;
       if (born.size > 4000) born.clear();
     };
@@ -194,7 +243,7 @@ export function Field(props: FieldProps) {
     return () => cancelAnimationFrame(frame);
   }, []);
 
-  const drag = useRef<{ dot: Dot; x: number; y: number; moving: boolean } | null>(null);
+  const drag = useRef<{ dot: Dot | null; x: number; y: number; moving: boolean } | null>(null);
   const at = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const box = e.currentTarget.getBoundingClientRect();
     const clamp = (v: number) => Math.min(1, Math.max(0, v));
@@ -207,13 +256,16 @@ export function Field(props: FieldProps) {
     const gap = (d: Dot) => Math.hypot((d.x - x) * box.width, (d.y - y) * box.height);
     // The own dot under the finger: voice notes first, then the closest.
     const near = (props.mine ?? []).filter((d) => gap(d) < (d.clipId ? 26 : 16)).sort((a, b) => Number(!!b.clipId) - Number(!!a.clipId) || gap(a) - gap(b))[0];
-    if (!near) return props.onTap?.(x, y);
-    drag.current = { dot: near, x: e.clientX, y: e.clientY, moving: false };
+    props.onCursor?.(x, y);
+    // On empty space, aim first: the dot lands where the finger lifts.
+    drag.current = { dot: near ?? null, x: e.clientX, y: e.clientY, moving: false };
     e.currentTarget.setPointerCapture(e.pointerId);
   };
   const slide = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!e.isPrimary) return;
+    props.onCursor?.(at(e).x, at(e).y);
     const d = drag.current;
-    if (!d || !e.isPrimary) return;
+    if (!d?.dot) return;
     d.moving ||= Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6;
     if (d.moving) props.onMove?.(d.dot, at(e).x, at(e).y, false);
   };
@@ -221,7 +273,9 @@ export function Field(props: FieldProps) {
     const d = drag.current;
     if (!d || !e.isPrimary) return;
     drag.current = null;
-    if (d.moving) props.onMove?.(d.dot, at(e).x, at(e).y, true);
+    if (!d.dot) {
+      if (e.type === "pointerup") props.onTap?.(at(e).x, at(e).y);
+    } else if (d.moving) props.onMove?.(d.dot, at(e).x, at(e).y, true);
     else if (e.type === "pointerup") props.onTapDot?.(d.dot);
   };
 

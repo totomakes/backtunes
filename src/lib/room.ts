@@ -15,6 +15,8 @@ export interface Snapshot {
   n: number;
   /** Genre. */
   v: string;
+  /** Lets a phone play along: random seed, position in 16ths, drums on. Null when stopped. */
+  k: [number, number, 0 | 1] | null;
   /** Beam: where it is (0-1) and seconds per lap, or null when stopped. */
   b: [number, number] | null;
 }

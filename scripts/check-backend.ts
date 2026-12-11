@@ -42,6 +42,16 @@ const status = await listen(host, `stage:${room.id}`);
 check("host hears the stage feed", status === "SUBSCRIBED", status);
 check("player cannot hear the stage feed", (await listen(ana, `stage:${room.id}`)) !== "SUBSCRIBED");
 check("player hears the room feed", (await listen(ana, `room:${room.id}`)) === "SUBSCRIBED");
+check("player cannot read raw cursors, only send", await (async () => {
+  const got: unknown[] = [];
+  const a = ana.db.channel(`cursor:${room.id}`, { config: { private: true } });
+  const b = ben.db.channel(`cursor:${room.id}`, { config: { private: true } }).on("broadcast", { event: "at" }, (m) => got.push(m));
+  const h = host.db.channel(`cursor:${room.id}`, { config: { private: true } }).on("broadcast", { event: "at" }, () => got.push("host"));
+  await Promise.all([a, b, h].map((c) => new Promise((r) => c.subscribe((s) => s === "SUBSCRIBED" && r(0)))));
+  await a.send({ type: "broadcast", event: "at", payload: [1, 500, 500] });
+  await wait(1000);
+  return got.length === 1 && got[0] === "host";
+})());
 check("stranger cannot hear the room feed", (await listen(stranger, `room:${room.id}`)) !== "SUBSCRIBED");
 
 const place = (who: typeof host, step: number, row = 5, extra = {}) =>

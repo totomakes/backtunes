@@ -29,7 +29,7 @@ async function resample(chunks: Float32Array[], rate: number): Promise<Float32Ar
 }
 
 /** Record, clean up, tune and upload one voice note, then hand it over to be placed. */
-export function useVoiceNote(roomId: string | undefined, userId: string | undefined, onReady: (clipId: string) => void) {
+export function useVoiceNote(roomId: string | undefined, userId: string | undefined, onReady: (clipId: string, melodic: boolean) => void) {
   const [state, setState] = useState<State>("idle");
   const [note, setNote] = useState("");
   const ready = useRef(onReady);
@@ -87,7 +87,7 @@ export function useVoiceNote(roomId: string | undefined, userId: string | undefi
       const row = await db().from("clips").insert({ id, room_id: roomId, storage_path: path, hz: voice.melodic ? voice.hz : 0, melodic: voice.melodic });
       if (row.error) throw row.error;
       setState("idle");
-      ready.current(id);
+      ready.current(id, voice.melodic);
     } catch {
       setState("idle");
       setNote("Your voice note did not save. Try again.");

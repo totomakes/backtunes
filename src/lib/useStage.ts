@@ -16,6 +16,7 @@ const HERE_MS = 100_000;
 export function useStage(code: string) {
   const [room, setRoom] = useState<Room | null>(null);
   const [userId, setUserId] = useState<string>();
+  const [number, setNumber] = useState(0);
   const [dots, setDots] = useState<Dot[]>([]);
   const [people, setPeople] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -29,7 +30,7 @@ export function useStage(code: string) {
     (async () => {
       const id = await ensureUser();
       // The host plays too, so the Stage joins like everyone else.
-      const { room: r } = await joinRoom(code);
+      const { room: r, number: mine } = await joinRoom(code);
       const { data: role } = await db().from("room_hosts").select("room_id").eq("room_id", r.id).maybeSingle();
       if (off) return;
       if (!role) {
@@ -37,6 +38,7 @@ export function useStage(code: string) {
         return;
       }
       setUserId(id);
+      setNumber(mine);
       setRoom(r);
 
       const refresh = async () => {
@@ -97,5 +99,5 @@ export function useStage(code: string) {
     if (data?.length) await db().storage.from("voice-clips").remove(data.map((c) => c.storage_path));
   }, [room]);
 
-  return { room, userId, dots, people, error, online, setGenre, clear };
+  return { room, userId, number, dots, people, error, online, setGenre, clear };
 }

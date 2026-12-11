@@ -7,7 +7,8 @@ import { LANES, MAX_DOTS, MAX_VOICES, STEPS_PER_BAR, laneOf, type Dot, type Lane
  *   2. Hit budget: a layer may only sound on so many steps per bar, spread evenly.
  *   3. Voice cap: a layer may only sound so many notes per step.
  *   4. Fair rotation: whatever 2 and 3 leave out takes its turn on later loops.
- *   5. Equal power: each voice is scaled by 1/sqrt(n), so more voices never means louder.
+ *   5. Equal power: each voice is scaled by 1/sqrt(N) over the whole step, so a packed step is
+ *      never louder than a lonely one. (SonicCanvas spec, section 4.)
  *
  * Pure and deterministic: same dots and loop number, same music.
  */
@@ -134,8 +135,6 @@ export function planLoop(dots: Seat[], { steps, loop, density, fresh }: PlanOpti
         });
       }
 
-      // 5. Equal power.
-      const scale = lane.gain / Math.sqrt(Math.max(1, chosen.length));
       for (const { cell, seen } of chosen) {
         const agree = Math.min(1, (cell.dots.length - 1) / 5);
         // Several recordings on one cell take turns. A just-placed one goes first.
@@ -144,7 +143,7 @@ export function planLoop(dots: Seat[], { steps, loop, density, fresh }: PlanOpti
         plan[step].push({
           lane: lane.id,
           row: cell.row,
-          gain: scale * (0.75 + 0.25 * agree),
+          gain: 0.85 + 0.15 * agree,
           brightness: agree,
           clipId: clip?.clipId ?? null,
           lean: cell.dots.reduce((sum, d) => sum + d.lean, 0) / cell.dots.length,
@@ -160,6 +159,8 @@ export function planLoop(dots: Seat[], { steps, loop, density, fresh }: PlanOpti
     const chord = step.filter((v) => v.lane === "pad");
     step.splice(step.indexOf(chord[loop % chord.length]), 1);
   }
+  // 5. Equal power.
+  for (const step of plan) for (const v of step) v.gain /= Math.sqrt(step.length);
   return plan;
 }
 
@@ -172,3 +173,15 @@ export function simulateCrowd(people: number, random: () => number = Math.random
     y: random(),
   }));
 }
+
+/**
+ * Four notes rising through the layers, one per beat, so an empty room is not silent. They
+ * follow the chords like any dot, and leave as soon as people bring their own.
+ * From the SonicCanvas spec, section 3.1.
+ */
+export const STARTERS: Dot[] = [
+  { id: "starter-1", userId: "starter", x: 0.03, y: 0.88 },
+  { id: "starter-2", userId: "starter", x: 0.28, y: 0.66 },
+  { id: "starter-3", userId: "starter", x: 0.53, y: 0.42 },
+  { id: "starter-4", userId: "starter", x: 0.78, y: 0.16 },
+];

@@ -5,9 +5,12 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import QRCode from "qrcode";
 import type { Engine, TakeProgress, TakeResult } from "@/audio/engine";
 import { packDots } from "@/audio/field";
+import { STARTERS } from "@/audio/scheduler";
 import { VIBE_LIST } from "@/audio/vibes";
 import { encodeWav } from "@/audio/voice";
+import { loadSound } from "@/lib/sound";
 import { Field } from "@/board/Field";
+import { CURSOR_MS, cursorTopic, pack, paceFor, unpack, type Cursor, type PackedCursor } from "@/lib/cursors";
 import { roomTopic, type Snapshot } from "@/lib/room";
 import { db } from "@/lib/supabase";
 import { useMyDots } from "@/lib/useMyDots";
@@ -36,7 +39,7 @@ function Qr({ text, className }: { text: string; className?: string }) {
 
 /** The speaker screen. The only device that makes sound, and the host's own place to tap. */
 export function Stage({ code }: { code: string }) {
-  const { room, userId, dots, people, error, online, setGenre, clear } = useStage(code);
+  const { room, userId, number, dots, people, error, online, setGenre, clear } = useStage(code);
   const my = useMyDots(room?.id, userId);
   const pretend = usePretendPeople();
   const engine = useRef<Engine | null>(null);
@@ -49,7 +52,10 @@ export function Stage({ code }: { code: string }) {
   const origin = useSyncExternalStore(() => () => {}, () => location.origin, () => "");
 
   const others = useMemo(() => [...dots.filter((d) => d.userId !== userId), ...pretend.dots], [dots, pretend.dots, userId]);
-  const all = useMemo(() => [...others, ...my.mine], [others, my.mine]);
+  const placed = others.length + my.mine.length;
+  // Four soft starter notes keep an empty room from being silent.
+  const shown = useMemo(() => (placed < STARTERS.length ? [...STARTERS, ...others] : others), [others, placed]);
+  const all = useMemo(() => [...shown, ...my.mine], [shown, my.mine]);
   useEffect(() => engine.current?.setDots(all), [all]);
   useEffect(() => { if (room) engine.current?.setGenre(room.vibe); }, [room]);
 
@@ -81,8 +87,7 @@ export function Stage({ code }: { code: string }) {
   const start = async () => {
     if (!room) return;
     setStarting(true);
-    const Tone = await import("tone");
-    const { Engine } = await import("@/audio/engine");
+    const { Tone, Engine } = await loadSound();
     if (!engine.current) {
       // A larger buffer: steady sound matters more than reacting a few milliseconds sooner.
       Tone.setContext(new Tone.Context({ latencyHint: "playback", lookAhead: 0.2 }));
@@ -98,6 +103,9 @@ export function Stage({ code }: { code: string }) {
     setStarting(false);
   };
 
+  // Fetch the sound code early, so the Start tap can make sound at once.
+  useEffect(() => { void loadSound(); }, []);
+
   // Keep the laptop awake while it plays.
   useEffect(() => {
     if (!playing) return;
@@ -111,40 +119,77 @@ export function Stage({ code }: { code: string }) {
     };
   }, [playing]);
 
-  // Send phones one merged picture. The pace slows as the room grows, to stay under 50 messages
-  // per second in total: the Free plan allows 100.
+  // Send phones one merged picture. The pace slows as the room grows, to
+  // stay inside the plan's message limit.
   const crowd = people + pretend.count;
   const snapshot = useRef<(() => Snapshot) | null>(null);
   useEffect(() => {
     snapshot.current = () => {
       const at = playing ? engine.current?.position() : null;
-      return { d: packDots(all), n: crowd, v: room!.vibe, b: at ? [at.phase, engine.current!.lapSeconds] : null };
+      const score = playing ? engine.current?.score() : null;
+      return { d: packDots(all), n: crowd, v: room!.vibe, b: at ? [at.phase, engine.current!.lapSeconds] : null, k: score ? [score.seed, Math.round(score.tick * 100) / 100, score.beat ? 1 : 0] : null };
     };
   });
   const roomId = room?.id;
-  const pace = Math.max(800, people * 20);
+  const crowdSize = useRef(0);
+  useEffect(() => { crowdSize.current = people; }, [people]);
+
+  // Pointers: phones send theirs to the Stage only, and the Stage sends everyone one merged list.
+  const pointers = useRef(new Map<number, Cursor>());
+  const { readCursors } = pretend;
+  const everyPointer = useCallback(
+    () => [...pointers.current.values(), ...readCursors()].filter((c) => Date.now() - c.at < CURSOR_MS),
+    [readCursors],
+  );
+  const pointAt = useCallback((x: number, y: number) => {
+    if (number) pointers.current.set(number, { n: number, x, y, at: Date.now() });
+  }, [number]);
+
   useEffect(() => {
     if (!roomId) return;
     const ch = db().channel(roomTopic(roomId), { config: { private: true } });
+    const ears = db().channel(cursorTopic(roomId), { config: { private: true } })
+      .on("broadcast", { event: "at" }, ({ payload }) => {
+        const c = unpack(payload as PackedCursor, Date.now());
+        pointers.current.set(c.n, c);
+      })
+      .subscribe();
     let ready = false;
     let last = "";
-    let quiet = 0;
+    let sentAt = 0;
+    let lastPointers = "";
     ch.subscribe((s) => { ready = s === "SUBSCRIBED"; last = ""; });
-    const t = setInterval(() => {
+
+    let snapTimer: ReturnType<typeof setTimeout>;
+    const sendSnapshot = () => {
+      snapTimer = setTimeout(sendSnapshot, paceFor(crowdSize.current, 0.3, 600));
       if (!ready || !snapshot.current) return;
       const snap = snapshot.current();
-      const key = JSON.stringify({ ...snap, b: snap.b?.[1] });
-      quiet += pace;
-      if (key === last && quiet < 8000) return;
+      const key = JSON.stringify({ ...snap, b: snap.b?.[1], k: snap.k && [snap.k[0], snap.k[2]] });
+      if (key === last && Date.now() - sentAt < 5000) return;
       last = key;
-      quiet = 0;
+      sentAt = Date.now();
       ch.send({ type: "broadcast", event: "snapshot", payload: snap });
-    }, pace);
-    return () => {
-      clearInterval(t);
-      db().removeChannel(ch);
     };
-  }, [roomId, pace]);
+    let pointTimer: ReturnType<typeof setTimeout>;
+    const sendPointers = () => {
+      pointTimer = setTimeout(sendPointers, paceFor(crowdSize.current, 0.3, 90));
+      const list = everyPointer().map(pack);
+      const key = JSON.stringify(list);
+      if (!ready || key === lastPointers) return;
+      lastPointers = key;
+      ch.send({ type: "broadcast", event: "cursors", payload: { c: list } });
+    };
+    sendSnapshot();
+    sendPointers();
+    return () => {
+      clearTimeout(snapTimer);
+      clearTimeout(pointTimer);
+      db().removeChannel(ch);
+      db().removeChannel(ears);
+    };
+  }, [roomId, everyPointer]);
+  const otherPointers = useCallback(() => everyPointer().filter((c) => c.n !== number), [everyPointer, number]);
 
   // Fetch each new voice note once, so it is ready before the beam reaches it.
   const loading = useRef(new Set<string>());
@@ -184,8 +229,8 @@ export function Stage({ code }: { code: string }) {
   return (
     <main className="grid h-dvh grid-cols-1 grid-rows-[minmax(0,1fr)_auto] overflow-hidden md:grid-cols-[minmax(0,1fr)_clamp(12rem,22vw,22rem)]">
       <div className="relative min-h-0 min-w-0">
-        <Field className="absolute inset-0 size-full" dots={others} mine={my.mine} beam={beam} hits={hits} energy={energy}
-          onTap={my.add} onTapDot={my.remove} onMove={my.move} label={`Open field with ${all.length} dots. Tap to add yours.`} />
+        <Field className="absolute inset-0 size-full" dots={shown} mine={my.mine} beam={beam} hits={hits} energy={energy} cursors={otherPointers} onCursor={pointAt}
+          onTap={my.add} onTapDot={my.remove} onMove={my.move} label={`Open field with ${placed} dots. Tap to add yours.`} />
         {!playing && (
           <button className="btn btn-main absolute left-1/2 top-1/2 min-h-16 -translate-1/2 px-10 text-xl whitespace-nowrap" onClick={start} disabled={starting}>
             {starting ? "Starting" : "Start the music"}
@@ -199,7 +244,7 @@ export function Stage({ code }: { code: string }) {
           <p className="text-muted">Scan, or go to {origin.replace(/^https?:\/\//, "")} and enter</p>
           <p className="text-4xl font-extrabold tracking-wide md:text-[clamp(2.5rem,5vw,4.5rem)] md:leading-tight">{room.code}</p>
           <p className="mt-1" aria-live="polite">
-            <strong>{crowd}</strong> {crowd === 1 ? "person" : "people"}, <strong>{all.length}</strong> {all.length === 1 ? "dot" : "dots"}
+            <strong>{crowd}</strong> {crowd === 1 ? "person" : "people"}, <strong>{placed}</strong> {placed === 1 ? "dot" : "dots"}
           </p>
           {!online && <p className="mt-1 text-live">Reconnecting. The music keeps playing.</p>}
         </div>

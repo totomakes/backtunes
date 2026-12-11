@@ -1,0 +1,85 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { Engine, Score } from "@/audio/engine";
+import type { Dot } from "@/audio/types";
+import type { Snapshot } from "./room";
+import { loadSound } from "./sound";
+import { db } from "./supabase";
+
+/** The Stage's position when a snapshot arrived, moved forward to now. */
+const scoreNow = (snap: Snapshot, at: number, tempo: number): Score | null =>
+  snap.k && { seed: snap.k[0], tick: snap.k[1] + (Date.now() - at) / 1000 / (15 / tempo), beat: !!snap.k[2] };
+
+/**
+ * Plays the room's music on this phone. It runs the same engine as the Stage on the same dots,
+ * lined up with the Stage's position, so nothing has to be streamed.
+ */
+export function useListen(snap: { data: Snapshot; at: number } | null, dots: Dot[]) {
+  const engine = useRef<Engine | null>(null);
+  const sound = useRef<Awaited<ReturnType<typeof loadSound>> | null>(null);
+  const [ready, setReady] = useState(false);
+  const [on, setOn] = useState(false);
+
+  // Loaded ahead of time: an iPhone only allows sound when nothing is awaited inside the tap.
+  useEffect(() => {
+    loadSound().then((s) => { sound.current = s; setReady(true); });
+    return () => engine.current?.stop();
+  }, []);
+
+  const latest = useRef({ snap, dots });
+  useEffect(() => { latest.current = { snap, dots }; });
+
+  const turnOn = useCallback(() => {
+    const { Tone, Engine } = sound.current!;
+    if (!engine.current) {
+      const nav = navigator as Navigator & { audioSession?: { type: string } };
+      if (nav.audioSession) nav.audioSession.type = "playback";
+      Tone.setContext(new Tone.Context({ latencyHint: "balanced", lookAhead: 0.15 }));
+      engine.current = new Engine();
+    }
+    const e = engine.current;
+    const { snap, dots } = latest.current;
+    if (snap) e.setGenre(snap.data.v);
+    e.setDots(dots);
+    const score = snap && scoreNow(snap.data, snap.at, e.tempo);
+    // Nothing playing on the Stage yet: unlock the sound now and wait for it.
+    if (score) void e.start({ follow: score, record: false });
+    else void Tone.start();
+    setOn(true);
+  }, []);
+
+  const turnOff = useCallback(() => {
+    engine.current?.stop();
+    setOn(false);
+  }, []);
+
+  useEffect(() => { if (on) engine.current?.setDots(dots); }, [dots, on]);
+
+  // Follow the Stage: start, stop, change genre and stay in time.
+  useEffect(() => {
+    const e = engine.current;
+    if (!on || !e || !snap) return;
+    e.setGenre(snap.data.v);
+    const score = scoreNow(snap.data, snap.at, e.tempo);
+    if (!score) e.stop();
+    else if (e.playing) e.keepUp(score);
+    else void e.start({ follow: score, record: false });
+  }, [snap, on]);
+
+  // This person's own recordings. Other people's stay private to the Stage.
+  useEffect(() => {
+    if (!on) return;
+    for (const { clipId } of dots) {
+      const e = engine.current;
+      if (!clipId || !e || e.hasClip(clipId)) continue;
+      (async () => {
+        const { data: clip } = await db().from("clips").select("storage_path,hz,melodic").eq("id", clipId).single();
+        const { data: file } = clip ? await db().storage.from("voice-clips").download(clip.storage_path) : { data: null };
+        if (clip && file) await e.addClip(clipId, await file.arrayBuffer(), clip.hz, clip.melodic);
+      })().catch(() => {});
+    }
+  }, [dots, on]);
+
+  return { ready, on, turnOn, turnOff };
+}
