@@ -67,16 +67,104 @@ The code: [`field.ts`](src/audio/field.ts) (place to timing and height),
 
 ## Built with
 
-Next.js and Tone.js (Web Audio) on Vercel, with Supabase for everything shared:
+Next.js and Tone.js (Web Audio) on Vercel, with Supabase for everything shared. There is no server code of our own:
+every rule of the room lives in the database. See [How Supabase runs the room](#how-supabase-runs-the-room).
 
-- **Auth:** anonymous sign-in, so guests join from a QR code with no account.
-- **Postgres:** rooms, players, dots and recordings. Triggers enforce the dot limits, and functions
-  handle joining, counting votes and keeping to one room.
-- **Row Level Security:** people can only change their own dots, nobody can change the room alone, and a sound
-  can be played only by people in the room, while it is on the canvas.
-- **Realtime:** private Broadcast channels carry live cursors and say when something changed. Each device then reads
-  the room, and works out the position of the song from the server's clock.
-- **Storage:** voice notes and added sounds.
+## How Supabase runs the room
+
+The browser only ever holds the public key, so the database is the referee. Everything a player may do is either
+allowed by a row level security policy or done by a function that checks first. The whole schema is in
+[`supabase/migrations`](supabase/migrations), in order.
+
+### Signing in
+
+Every guest gets an **anonymous account** the moment the page opens (`auth.signInAnonymously`), kept in the browser.
+No email, no password. It gives each person a stable id, which is what the policies below check against.
+
+### The tables
+
+| Table | What it holds | Who can change it |
+| --- | --- | --- |
+| `rooms` | The one room: its genre, the song's clock, the full-room and tide state. | Only the functions below. |
+| `players` | Who is in the room, their player number, when they were last seen, their cursor in a crowd. | Only `join_room` and `room_state`. |
+| `dots` | Every dot: position, owner, optional sound, when it was placed and last moved. | Each person places, moves and removes their own. |
+| `clips` | A recorded voice note or added sound: where the file is and its pitch. | Each person adds their own. |
+| `votes` | One genre vote and one clear vote per person. | Nobody directly: only `vote()`. Not even readable. |
+
+`room_hosts`, `room_keys` and `takes` are left from the time the room had a host. Nothing uses them any more, and the
+host checks they feed now always say no.
+
+### What the app calls
+
+| Call | What it does |
+| --- | --- |
+| `join_room()` | Adds you to the one room (making it on a fresh install) and gives you a player number. |
+| `room_state(room, seen, x, y)` | The heartbeat, every 4 seconds (slower in a big crowd). It says you are still here, saves your cursor in a crowd, settles the votes, runs the tide and the full-room thinning, and returns everything a screen needs: people, your share of dots, votes with their countdowns, the song's clock, cursors, the dots about to fade, and the dots themselves, but only if they changed since `seen`. Unchanged, the answer is about 300 bytes. |
+| `vote(room, choice)` | A genre or `clear`. Voting for the same thing again takes the vote back. |
+| `live_session()` | The live room for the home page, readable without signing in. |
+| `dots` insert / update / delete | Placing, dragging and removing your own dots, straight to the table. Policies make sure they are yours. |
+| `clips` insert, `voice-clips` upload / download | Saving and fetching recorded sounds. |
+
+### Rules that live in the database
+
+- **Your share of dots** (trigger `cap_dots`). The room holds 150 dots (`private.room_dots()`), split between the people
+  here. Past your share, your oldest dot makes way for the new one.
+- **A full room** (same trigger, and `room_state`). At 150 dots the room thins to 50, 15 a second, keeping everyone's
+  newest dots first.
+- **The tide** (`private.tide`, `tide_queue`). Above 25 dots, the dot left alone longest goes once it is 2 minutes old,
+  one every 3 seconds at most. A recorded sound goes after 5 minutes, even below 25. The next few due are sent to
+  screens so they dim first.
+- **The clock of a dot** (trigger `stamp_moved`). `moved_at` is set by the database when a dot is placed or moved, so a
+  phone cannot keep its own dots young.
+- **Votes** (`private.vote_board`, `settle`). A genre needs half the people here, then one vote fewer every 30 seconds
+  it waits, down to 1. Most votes win, then the oldest. At most one change every 90 seconds. Clear all needs half the
+  room, and a vote to clear is forgotten after 2 minutes. Only people seen in the last 100 seconds count, so someone
+  leaving can tip a vote.
+- **The song's clock** (`private.song_now`, `private.bpm`). A genre change is placed on a bar line at least 4 seconds
+  ahead, and the tempo glides over 4 seconds. [`src/audio/song.ts`](src/audio/song.ts) does the same sum, so every
+  device plays the same note at the same moment, and a test checks both agree on the tempos.
+- **One room** (trigger `keep_main`). Nobody can make another room the main one.
+
+### Row level security
+
+Every table has it on. In short: you see the room you are in and its dots; you change only your own dots; you read
+your own player row; votes are never readable; nobody changes the room or the genre directly. Functions that need more
+run as `security definer` with an empty `search_path`, and check `is_player` first.
+
+### Realtime
+
+Each room has one **private Broadcast channel**, `peers:<room id>`. Policies on `realtime.messages` let only players of
+that room join it. It carries two things:
+
+- **`at`**: a player's cursor, a few times a second. Above 20 people cursors ride along with `room_state` instead, to
+  stay inside the message limits.
+- **`look`**: "something changed", sent after you place, move or remove dots (grouped every 0.4 s, so a drawn line is
+  one message). Other screens then call `room_state` right away instead of waiting. Above 12 people this is skipped
+  and the heartbeat is enough.
+
+No database rows are streamed: the channel only says *when* to look, and `room_state` says *what* is there.
+
+### Storage
+
+- **`voice-clips`** (private). Voice notes and added sounds, as WAV, in a folder per person. You can upload only into
+  your own folder. Anyone in the room can play a sound **while its dot is on the canvas** (`private.in_play`); once the
+  dot is gone, only its owner can.
+- **`takes`** is left from the host era and no longer used. Recordings stay on the device that made them.
+
+### Watching it
+
+The line at the foot of the canvas is a live console of this device's Supabase traffic: every request with its time
+and size, the realtime messages, and what changed in the room. Tap it for the full log. It is built from the
+client's own requests (no secret keys), so other people's actions show up as changes in the room.
+
+### Changing it safely
+
+- Each change is a new file in `supabase/migrations`, and most have an undo script in `supabase/rollback`.
+- `npm run check:rules` builds a throwaway local Postgres with just enough of Supabase, runs every migration, undoes and
+  redoes the last one, and checks about 60 rules: votes, the tide, the full room, who may read and change what.
+- Before a change that touches data on the live project, the tables it affects are copied into a `backup_<date>_<name>`
+  schema with row level security on and no access for the app.
+- The numbers above (150, 50, 25, 2 and 5 minutes, 30 and 90 seconds) are each in one place in the SQL.
 
 ## Run it locally
 
