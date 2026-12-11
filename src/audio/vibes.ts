@@ -2,20 +2,24 @@
  * Genres, as data only: tempo, key, four chords, drums and which instruments play.
  * Switching genre re-interprets the same dots, it never removes them.
  *
- * MUSICAL REFACTOR: tempos, scales, progressions and grooves are ported from the SonicCanvas
- * replication spec (sections 3.3 and 5.4), written by another model. Chords are stored here as
- * note names so harmony.ts can apply its no-clash rule on top.
+ * MUSICAL REFACTOR: tempos, scales, progressions and grooves are ported from another
+ * model's document (AUDIO_SYSTEM.md, sections 2.2 and 3.3). Chords are stored here as note names
+ * so harmony.ts can apply its no-clash rule on top.
  */
 export interface Chord {
   name: string;
-  /** Root, then the supporting tone (the fifth). Pitch classes, C = 0. */
+  /** Root and fifth, as pitch classes, C = 0. The root may differ from the chord's own ("D6/C"). */
   bass: [number, number];
-  /** The chord tones the pad layer plays. */
+  /** Third, fifth and seventh, for the pad layer. */
   pad: [number, number, number];
+  /** Root, fifth and ninth, for the sparkle. */
+  top: [number, number, number];
 }
 
 /** 16 characters per bar, strength 0-9, "." is a rest. */
 export interface Drums {
+  /** Loudness of a full-strength kick. */
+  kickPeak: number;
   kick: string;
   clap?: string;
   hat?: string;
@@ -44,65 +48,67 @@ export interface Vibe {
   pump: number;
 }
 
-const C = 0, D = 2, E = 4, F = 5, Fs = 6, G = 7, Gs = 8, A = 9, Bb = 10, B = 11;
+const C = 0, Cs = 1, D = 2, E = 4, F = 5, Fs = 6, G = 7, Gs = 8, A = 9, Bb = 10, B = 11;
 
-const STRAIGHT: Drums = { kick: "9...9...9...9...", clap: "....9.......9...", hat: "..9...9...9...9." };
+const STRAIGHT: Drums = { kickPeak: 0.28, kick: "9...9...9...9...", clap: "....9.......9...", hat: "..9...9...9...9." };
 
 export const VIBES: Record<VibeId, Vibe> = {
   house: {
     id: "house", name: "Euphoric House", bpm: 120, scale: [D, F, G, A, C], kit: "synth", calm: false, swing: 0, pump: 0.35,
     chords: [
-      { name: "Dm9", bass: [D, A], pad: [F, A, C] },
-      { name: "B♭maj7", bass: [Bb, F], pad: [D, F, A] },
-      { name: "Fmaj7", bass: [F, C], pad: [A, C, E] },
-      { name: "C6", bass: [C, G], pad: [E, G, A] },
+      { name: "Dm9", bass: [D, A], pad: [F, A, C], top: [D, A, E] },
+      { name: "B♭maj7", bass: [Bb, F], pad: [D, F, A], top: [Bb, F, C] },
+      { name: "Fmaj7", bass: [F, C], pad: [A, C, E], top: [F, C, G] },
+      { name: "C6", bass: [C, G], pad: [E, G, A], top: [C, G, D] },
     ],
     drums: STRAIGHT,
   },
   cumbia: {
     id: "cumbia", name: "Cumbia", bpm: 96, scale: [A, C, D, E, Gs], kit: "cumbia", calm: false, swing: 0, pump: 0,
     chords: [
-      { name: "Am", bass: [A, E], pad: [A, C, E] },
-      { name: "Dm", bass: [D, A], pad: [D, F, A] },
-      { name: "G", bass: [G, D], pad: [G, B, E] },
-      { name: "E7", bass: [E, B], pad: [E, Gs, B] },
+      { name: "Am", bass: [A, E], pad: [C, E, A], top: [A, E, C] },
+      { name: "Dm", bass: [D, A], pad: [F, A, D], top: [D, A, F] },
+      { name: "G", bass: [G, D], pad: [B, D, F], top: [G, D, A] },
+      { name: "E7", bass: [E, B], pad: [Gs, B, D], top: [E, B, Fs] },
     ],
     drums: {
+      kickPeak: 0.3,
       kick: "9.....9.9.....9.",
-      guiro: "9.759.759.759.75",
+      // A long scrape on each beat, then two short ones leading into the next.
+      guiro: "9.979.979.979.97",
       congaHigh: "....9.......9...",
       congaLow: "..........9....9",
     },
   },
   synthwave: {
-    id: "synthwave", name: "Synthwave", bpm: 112, scale: [A, B, C, E, G], kit: "synth", calm: false, swing: 0, pump: 0.25,
+    id: "synthwave", name: "Synthwave", bpm: 112, scale: [A, C, D, E, G], kit: "synth", calm: false, swing: 0, pump: 0.25,
     chords: [
-      { name: "Am9", bass: [A, E], pad: [C, E, G] },
-      { name: "Fmaj7", bass: [F, C], pad: [A, C, E] },
-      { name: "Cmaj7", bass: [C, G], pad: [E, G, B] },
-      { name: "G6", bass: [G, D], pad: [B, D, E] },
+      { name: "Am9", bass: [A, E], pad: [C, E, G], top: [A, E, B] },
+      { name: "Fmaj7", bass: [F, C], pad: [A, C, E], top: [F, C, G] },
+      { name: "Cmaj7", bass: [C, G], pad: [E, G, B], top: [C, G, D] },
+      { name: "G6", bass: [G, D], pad: [B, D, E], top: [G, D, A] },
     ],
     drums: STRAIGHT,
   },
   lofi: {
-    id: "lofi", name: "Lo-Fi", bpm: 92, scale: [F, G, A, C, D], kit: "synth", calm: true, swing: 0.3, pump: 0.1,
+    id: "lofi", name: "Lo-Fi", bpm: 92, scale: [F, G, A, C, D], kit: "synth", calm: true, swing: 0.24, pump: 0.1,
     chords: [
-      { name: "Fmaj9", bass: [F, C], pad: [A, C, E] },
-      { name: "Dm9", bass: [D, A], pad: [F, A, C] },
-      { name: "B♭maj7", bass: [Bb, F], pad: [D, F, A] },
-      { name: "C6", bass: [C, G], pad: [E, G, A] },
+      { name: "Fmaj9", bass: [F, C], pad: [A, C, E], top: [F, C, G] },
+      { name: "Dm9", bass: [D, A], pad: [F, A, C], top: [D, A, E] },
+      { name: "B♭maj7", bass: [Bb, F], pad: [D, F, A], top: [Bb, F, C] },
+      { name: "C9", bass: [C, G], pad: [E, G, Bb], top: [C, G, D] },
     ],
     drums: STRAIGHT,
   },
   ambient: {
-    id: "ambient", name: "Ambient", bpm: 84, scale: [C, D, E, G, B], kit: "synth", calm: true, swing: 0, pump: 0,
+    id: "ambient", name: "Ambient", bpm: 84, scale: [C, D, E, G, A], kit: "synth", calm: true, swing: 0, pump: 0,
     chords: [
-      { name: "Cmaj9", bass: [C, G], pad: [E, G, B] },
-      { name: "D6", bass: [D, A], pad: [Fs, A, B] },
-      { name: "Em7", bass: [E, B], pad: [G, B, D] },
-      { name: "Bm7", bass: [B, Fs], pad: [D, Fs, A] },
+      { name: "Cmaj9", bass: [C, G], pad: [E, G, B], top: [C, G, D] },
+      { name: "D6/C", bass: [C, G], pad: [Fs, A, B], top: [D, A, E] },
+      { name: "Em7", bass: [E, B], pad: [G, B, D], top: [E, B, Fs] },
+      { name: "Bm7", bass: [B, Fs], pad: [D, Fs, A], top: [B, Fs, Cs] },
     ],
-    drums: { kick: "4...4...4...4...", clap: "....3.......3...", hat: "..9...9...9...9." },
+    drums: { kickPeak: 0.14, kick: "9...9...9...9...", clap: "....3.......3...", hat: "..9...9...9...9." },
   },
 };
 

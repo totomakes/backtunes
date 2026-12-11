@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clashes, melodyPool, pitchTable } from "./harmony";
+import { clashes, melodyPool, midiToHz, pitchTable } from "./harmony";
 import { ROWS, laneOf } from "./types";
 import { VIBE_LIST } from "./vibes";
 
@@ -21,14 +21,17 @@ describe.each(VIBE_LIST)("$name", (vibe) => {
     });
   });
 
-  it("keeps layers in separate registers, and melody rows rising", () => {
+  it("keeps each layer rising inside its own register, with no overlap", () => {
+    // Bass tops out at 180 Hz in the document. The extra octave note takes ours to 233 (B flat).
+    const range = { bass: [60, 234], pad: [200, 600], lead: [500, 2000], sparkle: [1950, 8400] };
     for (const bar of table) {
-      const of = (id: string) => bar.filter((_, r) => laneOf(r).id === id);
-      expect(Math.max(...of("bass"))).toBeLessThan(Math.min(...of("pad")));
-      expect(Math.max(...of("pad"))).toBeLessThan(Math.min(...of("lead")));
-      // The top of the melody may brush the lowest sparkle. Their sounds tell them apart.
-      expect(Math.max(...of("lead"))).toBeLessThan(Math.max(...of("sparkle")));
-      for (const id of ["pad", "lead", "sparkle"]) expect(of(id)).toEqual([...of(id)].sort((a, b) => a - b));
+      for (const [id, [min, max]] of Object.entries(range)) {
+        const hz = bar.filter((_, r) => laneOf(r).id === id).map(midiToHz);
+        expect(Math.min(...hz)).toBeGreaterThan(min);
+        expect(Math.max(...hz)).toBeLessThan(max);
+      }
+      // Rows run low to high, so this covers both the order and the gaps between layers.
+      bar.forEach((m, r) => r && expect(m).toBeGreaterThan(bar[r - 1]));
     }
   });
 
