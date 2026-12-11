@@ -35,12 +35,12 @@ export default function Lab() {
     const Tone = await import("tone");
     const { Engine } = await import("@/audio/engine");
     for (const { id } of VIBE_LIST) for (const people of [0, 10, 70]) {
-      const dots: Dot[] = simulateCrowd(people, 16).map((d) => ({ ...d, bot: false }));
+      const dots: Dot[] = simulateCrowd(people);
       const seconds = (60 / VIBES[id].bpm) * 16 * 2;
       const began = performance.now();
       const buffer = await Tone.Offline(({ transport }) => {
         const engine = new Engine();
-        engine.set({ vibe: id, bpm: null, bars: 1, doubleTime: false, fill: false, muted: [] });
+        engine.setGenre(id);
         engine.setDots(dots);
         transport.start(0);
       }, seconds, 2, 44100);

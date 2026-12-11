@@ -267,25 +267,25 @@ Each phase ends pushed, deployed and usable.
 - [x] Plan
 - [x] Public repo `totomakes/backtunes`
 - [x] Next.js scaffold, first deploy
-- [ ] Vercel project linked to the repo; domain `backtunes.burulabs.com`
+- [x] Vercel project linked to the repo; domain `backtunes.burulabs.com`
 - [x] Supabase project in Burulabs-Gen; anonymous sign-ins enabled; env vars in Vercel
 - [x] Migration: schema, RLS, triggers, buckets
 
 ### Phase 1 — It sounds good alone *(make-or-break)*
 - [x] `harmony.ts` + `scheduler.ts` with unit tests
-- [ ] Engine: transport, Euphoric House base groove, four lanes, FX, master bus
-- [ ] Stage board, local only (no network): tap dots, hear them, see the playhead
-- [ ] Start button that unlocks audio (set `navigator.audioSession.type = 'playback'`
+- [x] Engine: transport, Euphoric House base groove, four lanes, FX, master bus
+- [x] Stage board, local only (no network): tap dots, hear them, see the playhead
+- [x] Start button that unlocks audio (set `navigator.audioSession.type = 'playback'`
       where available, resume the context inside the tap)
-- [ ] **Chaos test:** a "simulate 70 players" button fills the board with 700 random
+- [x] **Chaos test:** a "simulate 70 players" button fills the board with 700 random
       dots. It must still sound like music. Tune caps, gains and patches until it does.
 
 ### Phase 2 — Multiplayer
-- [ ] Start a room → code + QR on the Stage
-- [ ] `/j/[code]`: anonymous sign-in, auto-assigned colour, phone board
-- [ ] Dots sync to the Stage in real time; late joiners see the full board
-- [ ] 10-dot cap with FIFO replace; "x / 10" counter on the phone
-- [ ] Presence head-count; playhead on phones
+- [x] Start a room → code + QR on the Stage
+- [x] `/j/[code]`: anonymous sign-in, auto-assigned colour, phone board
+- [x] Dots sync to the Stage in real time; late joiners see the full board
+- [x] 10-dot cap with FIFO replace; "x / 10" counter on the phone
+- [x] Presence head-count; playhead on phones
 - [ ] `scripts/loadtest.ts`: 100 simulated phones joining and tapping
 
 ### Phase 3 — Host
@@ -351,6 +351,18 @@ time is short.
   Changing playback speed alone would keep every wobble in the voice.
 - **Voice clips are uploaded as WAV**, converted on the phone, so the Stage never has to
   decode iPhone or Android recording formats.
+
+### Changed by Roberto after the first version (these override sections 1, 3, 4, 5 and 8)
+
+- **No grid.** The board is an open field: chaos in, harmony out. Dots keep their free position.
+  Angle around the centre is time, distance from it is pitch (`src/audio/field.ts`).
+- **The host only picks a genre.** No tempo, volume, mute, double-time, step or fill controls.
+  `src/audio/conductor.ts` varies all of that automatically.
+- **The base has no melody.** Drums, one low root note and a faint bed. The tune comes from dots.
+- **The host can place dots** from the Stage, and can add 10 pretend people who tap at random.
+- **The field keeps its shape** at every window size, always a true square.
+- Removed with the old controls: host remote, player list and kick. The database still supports
+  banning a player and locking a room if they are needed again.
 
 ## 11. Open decisions
 

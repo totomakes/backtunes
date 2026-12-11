@@ -1,4 +1,4 @@
-import { LANES, MAX_DOTS, STEPS_PER_BAR, laneOf, type Dot, type Lane } from "./types";
+import { LANES, MAX_DOTS, STEPS_PER_BAR, laneOf, type Dot, type Lane, type Seat } from "./types";
 
 /**
  * Decides which dots sound. Takes the whole crowd's dots, returns at most 8 voices per step.
@@ -21,24 +21,26 @@ export interface Voice {
   brightness: number;
   /** The voice note to play here, if it is a recorded one's turn. */
   clipId: string | null;
-  /** Everyone whose dot this voice represents. */
-  dotIds: string[];
+  /** 0-1, how far behind the beat these people tapped, on average. */
+  lean: number;
+  /** Everyone's dot that this voice represents. */
+  dots: Seat[];
 }
 
 export interface PlanOptions {
-  /** Steps on the board: 16, or 32 for a two-bar board. */
+  /** Steps in one lap: 16, or 32 when the conductor stretches it over two bars. */
   steps: number;
-  /** How many times the board has looped. Drives the rotation. */
+  /** How many laps the beam has done. Drives the rotation. */
   loop: number;
-  muted?: Lane[];
+  /** The conductor's say: multiplies how many hits each layer may play. */
+  density?: Partial<Record<Lane, number>>;
   /** Dots placed moments ago. They jump the queue so people hear their own tap. */
   fresh?: Set<string>;
 }
 
 interface Cell {
   row: number;
-  dots: Dot[];
-  human: boolean;
+  dots: Seat[];
   fresh: boolean;
 }
 
@@ -76,41 +78,32 @@ function timesChosen(n: number, hits: number, i: number, loop: number): number {
   return count;
 }
 
-export function planLoop(dots: Dot[], { steps, loop, muted = [], fresh }: PlanOptions): Voice[][] {
+export function planLoop(dots: Seat[], { steps, loop, density, fresh }: PlanOptions): Voice[][] {
   const plan: Voice[][] = Array.from({ length: steps }, () => []);
 
   for (const lane of LANES) {
-    if (muted.includes(lane.id)) continue;
-
     // 1. Merge dots into cells, grouped by step.
     const byStep = new Map<number, Map<number, Cell>>();
     for (const dot of dots) {
       if (laneOf(dot.row).id !== lane.id) continue;
       const step = dot.step % steps;
       const cells = byStep.get(step) ?? new Map<number, Cell>();
-      const cell = cells.get(dot.row) ?? { row: dot.row, dots: [], human: false, fresh: false };
+      const cell = cells.get(dot.row) ?? { row: dot.row, dots: [], fresh: false };
       cell.dots.push(dot);
-      cell.human ||= !dot.bot;
       cell.fresh ||= fresh?.has(dot.id) ?? false;
       cells.set(dot.row, cell);
       byStep.set(step, cells);
     }
     if (!byStep.size) continue;
 
-    // 2. Spread the hit budget over the occupied steps. People's steps are served before bots'.
-    const budget = Math.round((lane.hitsPerBar * steps) / STEPS_PER_BAR);
+    // 2. Spread the hit budget evenly over the occupied steps.
+    const budget = Math.max(1, Math.round((lane.hitsPerBar * steps * (density?.[lane.id] ?? 1)) / STEPS_PER_BAR));
     const turns = new Map<number, number>();
-    const serve = (pool: number[], hits: number) => {
-      if (hits <= 0 || !pool.length) return;
-      if (pool.length <= hits) return pool.forEach((s) => turns.set(s, loop));
-      const on = euclid(pool.length, hits, Math.floor(loop / HOLD) % pool.length);
-      pool.forEach((s, i) => on[i] && turns.set(s, timesChosen(pool.length, hits, i, loop)));
-    };
     const occupied = [...byStep.keys()].sort((a, b) => a - b);
-    const hasHuman = (s: number) => [...byStep.get(s)!.values()].some((c) => c.human);
-    const peopleSteps = occupied.filter(hasHuman);
-    serve(peopleSteps, budget);
-    serve(occupied.filter((s) => !hasHuman(s)), budget - peopleSteps.length);
+    const on = euclid(occupied.length, budget, Math.floor(loop / HOLD) % occupied.length);
+    occupied.forEach((s, i) => {
+      if (on[i]) turns.set(s, occupied.length <= budget ? loop : timesChosen(occupied.length, budget, i, loop));
+    });
     let extra = Math.round((FRESH_EXTRA * steps) / STEPS_PER_BAR);
     for (const s of occupied) {
       if (extra && !turns.has(s) && [...byStep.get(s)!.values()].some((c) => c.fresh)) {
@@ -119,14 +112,13 @@ export function planLoop(dots: Dot[], { steps, loop, muted = [], fresh }: PlanOp
       }
     }
 
-    // 3 and 4. Fill the voice cap: fresh taps, then people, then bots, each rotating fairly.
+    // 3 and 4. Fill the voice cap: fresh taps, then everyone else, rotating fairly.
     for (const [step, turn] of turns) {
       const cells = [...byStep.get(step)!.values()].sort((a, b) => a.row - b.row);
       const chosen: { cell: Cell; seen: number }[] = [];
       const tiers = [
         cells.filter((c) => c.fresh),
-        cells.filter((c) => !c.fresh && c.human),
-        cells.filter((c) => !c.fresh && !c.human),
+        cells.filter((c) => !c.fresh),
       ];
       for (const tier of tiers) {
         const slots = lane.maxVoices - chosen.length;
@@ -150,7 +142,8 @@ export function planLoop(dots: Dot[], { steps, loop, muted = [], fresh }: PlanOp
           gain: scale * (0.75 + 0.25 * agree),
           brightness: agree,
           clipId: clip?.clipId ?? null,
-          dotIds: cell.dots.map((d) => d.id),
+          lean: cell.dots.reduce((sum, d) => sum + d.lean, 0) / cell.dots.length,
+          dots: cell.dots,
         });
       }
     }
@@ -158,33 +151,12 @@ export function planLoop(dots: Dot[], { steps, loop, muted = [], fresh }: PlanOp
   return plan;
 }
 
-/**
- * Counter-rhythm for a quiet room: ghost dots in the layers people are not using.
- * They are bots, so they step aside as soon as someone taps there.
- */
-export function fillDots(dots: Dot[], steps: number): Dot[] {
-  const out: Dot[] = [];
-  for (const [li, lane] of LANES.entries()) {
-    const used = dots.filter((d) => !d.bot && laneOf(d.row).id === lane.id).length;
-    const want = [3, 2, 5, 3][li] - Math.floor(used / 2);
-    if (want <= 0) continue;
-    euclid(steps, (want * steps) / STEPS_PER_BAR, li * 2 + 1).forEach((on, step) => {
-      if (on) {
-        const row = lane.from + ((step * 5 + li) % lane.rows);
-        out.push({ id: `fill-${lane.id}-${step}`, userId: "fill", step, row, bot: true });
-      }
-    });
-  }
-  return out;
-}
-
-/** The chaos test: `people` players who each tap 10 completely random cells. */
-export function simulateCrowd(people: number, steps: number, random: () => number = Math.random): Dot[] {
+/** The chaos test: `people` players who each tap 10 completely random places. */
+export function simulateCrowd(people: number, random: () => number = Math.random): Dot[] {
   return Array.from({ length: people * MAX_DOTS }, (_, i) => ({
     id: `sim-${i}`,
     userId: `sim-${Math.floor(i / MAX_DOTS)}`,
-    step: Math.floor(random() * steps),
-    row: Math.floor(random() * 12),
-    bot: true,
+    x: random(),
+    y: random(),
   }));
 }

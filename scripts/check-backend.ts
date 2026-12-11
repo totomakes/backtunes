@@ -45,7 +45,7 @@ check("player hears the room feed", (await listen(ana, `room:${room.id}`)) === "
 check("stranger cannot hear the room feed", (await listen(stranger, `room:${room.id}`)) !== "SUBSCRIBED");
 
 const place = (who: typeof host, step: number, row = 5, extra = {}) =>
-  who.db.from("dots").insert({ room_id: room.id, step, row, ...extra });
+  who.db.from("dots").insert({ room_id: room.id, x: step / 20, y: row / 12, ...extra });
 const t0 = Date.now();
 check("place a dot", !(await place(ana, 0)).error);
 await wait(1200);
@@ -53,13 +53,13 @@ check("stage hears the dot", heard[0]?.event === "dot-added", heard);
 console.log(`     tap to Stage: ${heard[0] ? heard[0].at - t0 : "?"} ms`);
 
 await Promise.all(Array.from({ length: 13 }, (_, i) => place(ana, i + 1)));
-const { data: mine } = await ana.db.from("dots").select("step").eq("user_id", ana.id);
+const { data: mine } = await ana.db.from("dots").select("x").eq("user_id", ana.id);
 check("14 fast taps leave 10 dots", mine?.length === 10, mine);
-check("the first dot was the one replaced", !mine?.some((d) => d.step === 0), mine);
+check("the first dot was the one replaced", !mine?.some((d) => d.x === 0), mine);
 check("ben sees ana's dots", (await ben.db.from("dots").select("id")).data?.length === 10);
 check("stranger sees nothing", (await stranger.db.from("dots").select("id")).data?.length === 0);
 check("stranger cannot place", !!(await place(stranger, 3)).error);
-check("cannot place as someone else", !!(await ben.db.from("dots").insert({ room_id: room.id, step: 1, row: 1, user_id: ana.id })).error);
+check("cannot place as someone else", !!(await ben.db.from("dots").insert({ room_id: room.id, x: 0.1, y: 0.1, user_id: ana.id })).error);
 await ben.db.from("dots").delete().eq("user_id", ana.id);
 check("cannot delete someone else's dots", (await ana.db.from("dots").select("id")).data?.length === 10);
 await ben.db.from("rooms").update({ vibe: "lofi" }).eq("id", room.id);

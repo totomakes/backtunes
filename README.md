@@ -14,19 +14,22 @@ BackTunes fixes that with one rule:
 
 > **Nobody plays notes. Everybody places dots. The math picks the notes.**
 
-A guest scans a QR code, taps a few dots on a board, or records a two-second voice note. A dot
-only says *where* it is: how far into the beat, and how high. The app decides which pitch that
-means at this moment, based on the chord that is playing. There is no wrong note to tap, so the
-more people join in, the fuller the music gets.
+A guest scans a QR code and taps anywhere on an open field. There is no grid, no keys and no
+lines: the dot stays exactly where it was put. A beam of light sweeps around the field, and each
+dot sounds as the beam passes it. Where it sits around the centre sets *when* it plays, and how
+far out it is sets *how high*. The app picks the exact pitch from the chord playing at that
+moment. There is no wrong place to tap, so the more people join in, the fuller the music gets.
 
 The result is background music that the people in the room are making together.
 
 ## How a night works
 
-1. The host opens a **Stage** on a laptop plugged into the speakers. A house groove starts.
+1. The host opens a **Stage** on a laptop plugged into the speakers. A plain beat starts, with no tune of its own:
+   the melody comes from the room.
 2. Guests scan the **QR code**. No account, no app to install, any phone.
 3. Each guest gets **10 dots**. The 11th replaces their oldest, so nobody takes over.
-4. The host steers: change the vibe, mute a layer, double the beat.
+4. The host picks a genre and can add dots too. Everything else is automatic: a built-in
+   conductor moves through grooves, lifts, double-time bursts and breakdowns.
 5. The host **records** it: a full take with an intro and closing, or a one-minute loop.
 
 Only the Stage makes sound. Phones are controllers, because 70 phone speakers slightly out of
@@ -36,18 +39,20 @@ time would be the exact chaos this app is meant to remove.
 
 | What goes wrong with 70 people | What the app does about it |
 |---|---|
-| Wrong notes | Every row of the board is a *role* (root, fifth, melody tone), not a pitch. Pitches come from the current chord. |
-| Clashing notes | No two pitches on the board may form a minor second or minor ninth, the two harshest intervals. A unit test checks this for every vibe and chord. |
-| Bad timing | The board is a 16-step grid, so every dot lands on the beat. |
+| Wrong notes | Distance from the centre picks a *role* (root, fifth, melody tone), not a pitch. Pitches come from the current chord. |
+| Clashing notes | No two pitches in the field may form a minor second or minor ninth, the two harshest intervals. A unit test checks this for every genre and chord. |
+| Bad timing | Taps are pulled onto the beat, keeping a trace of each person's timing so it still feels human. |
 | Mud | Four layers (bass, pad, lead, sparkle) each keep their own frequency range. |
 | Too many notes at once | At most 8 voices per step: 1 bass, 2 pad, 3 lead, 2 sparkle. |
 | Non-stop notes | Each layer has a budget of hits per bar, spread out with a Euclidean rhythm. |
 | Someone never being heard | When a layer is full, dots take turns from one loop to the next. A unit test checks that every dot gets played. |
 | Getting too loud | Each voice is scaled by `1/√n`, then the mix goes through a compressor and limiter. |
-| Off-key voices | Voice notes are pitch-detected, flattened to a steady tone, then re-tuned to each chord. |
+| It gets repetitive | A conductor changes the section every 8 bars and varies the drums every bar. |
+| Off-key voices *(next up)* | Voice notes are pitch-detected, flattened to a steady tone, then re-tuned to each chord. |
 
-The code for this is in [`src/audio/harmony.ts`](src/audio/harmony.ts) and
-[`src/audio/scheduler.ts`](src/audio/scheduler.ts).
+The code: [`field.ts`](src/audio/field.ts) (place to timing and height),
+[`harmony.ts`](src/audio/harmony.ts) (height to pitch), [`scheduler.ts`](src/audio/scheduler.ts)
+(who plays when) and [`conductor.ts`](src/audio/conductor.ts) (how it evolves).
 
 ## Built with
 

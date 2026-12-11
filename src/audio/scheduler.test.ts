@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { euclid, fillDots, planLoop, rotation, simulateCrowd } from "./scheduler";
-import { LANES, type Dot } from "./types";
+import { euclid, planLoop, rotation, simulateCrowd } from "./scheduler";
+import { LANES, type Seat } from "./types";
+import { packDots, seat, unpackDots } from "./field";
 
 /** Repeatable randomness. */
 const seeded = (s: number) => () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
-const dot = (id: string, step: number, row: number, more: Partial<Dot> = {}): Dot => ({ id, userId: id, step, row, ...more });
+const dot = (id: string, step: number, row: number, more: Partial<Seat> = {}): Seat => ({ id, userId: id, x: 0, y: 0, lean: 0, step, row, ...more });
 
 describe("700 random dots", () => {
-  const crowd = simulateCrowd(70, 16, seeded(7)).map((d) => ({ ...d, bot: false }));
+  const crowd = simulateCrowd(70, seeded(7)).map((d) => seat(d, 16));
 
   it("never exceeds the voice cap or the hit budget", () => {
     for (let loop = 0; loop < 64; loop++) {
@@ -24,7 +25,7 @@ describe("700 random dots", () => {
   it("plays every single person's dots within 32 loops", () => {
     const heard = new Set<string>();
     for (let loop = 0; loop < 32; loop++) {
-      for (const v of planLoop(crowd, { steps: 16, loop }).flat()) v.dotIds.forEach((id) => heard.add(id));
+      for (const v of planLoop(crowd, { steps: 16, loop }).flat()) v.dots.forEach((d) => heard.add(d.id));
     }
     expect(heard.size).toBe(700);
   });
@@ -48,18 +49,11 @@ describe("rules", () => {
     expect(merged[0].brightness).toBeGreaterThan(one.brightness);
   });
 
-  it("serves people before bots", () => {
-    const dots = [dot("me", 0, 0), dot("bot", 0, 1, { bot: true })];
-    for (let loop = 0; loop < 8; loop++) {
-      expect(planLoop(dots, { steps: 16, loop })[0].map((v) => v.row)).toEqual([0]);
-    }
-  });
-
   it("plays a fresh tap right away, even on a packed board", () => {
-    const crowd = simulateCrowd(70, 16, seeded(3)).map((d) => ({ ...d, bot: false }));
+    const crowd = simulateCrowd(70, seeded(3)).map((d) => seat(d, 16));
     for (let loop = 0; loop < 16; loop++) {
       const plan = planLoop([...crowd, dot("new", 5, 7)], { steps: 16, loop, fresh: new Set(["new"]) });
-      expect(plan[5].some((v) => v.dotIds.includes("new"))).toBe(true);
+      expect(plan[5].some((v) => v.dots.some((d) => d.id === "new"))).toBe(true);
     }
   });
 
@@ -69,14 +63,6 @@ describe("rules", () => {
     expect(clips.size).toBe(5);
   });
 
-  it("folds a two-bar board onto one bar without losing dots", () => {
-    expect(planLoop([dot("a", 20, 6)], { steps: 16, loop: 0 })[4]).toHaveLength(1);
-    expect(planLoop([dot("a", 20, 6)], { steps: 32, loop: 0 })[20]).toHaveLength(1);
-  });
-
-  it("silences muted layers", () => {
-    expect(planLoop([dot("a", 0, 0)], { steps: 16, loop: 0, muted: ["bass"] }).flat()).toHaveLength(0);
-  });
 });
 
 it("rotation gives everyone an equal share", () => {
@@ -102,8 +88,25 @@ it("euclid spreads hits evenly", () => {
   expect(euclid(5, 9).every(Boolean)).toBe(true);
 });
 
-it("fill steps aside as people join", () => {
-  const crowd = simulateCrowd(70, 16, seeded(1)).map((d) => ({ ...d, bot: false }));
-  expect(fillDots([], 16).length).toBeGreaterThan(8);
-  expect(fillDots(crowd, 16)).toHaveLength(0);
+describe("the open field", () => {
+  it("hears any tap, wherever it lands", () => {
+    for (const d of simulateCrowd(200, seeded(5))) {
+      const s = seat(d, 16);
+      expect(s.step).toBeGreaterThanOrEqual(0);
+      expect(s.step).toBeLessThan(16);
+      expect(s.row).toBeGreaterThanOrEqual(0);
+      expect(s.row).toBeLessThan(12);
+    }
+    expect(seat({ id: "", userId: "", x: 0.5, y: 0.5 }, 16).row).toBe(0);
+  });
+
+  it("packs a crowd and gets it back", () => {
+    const crowd = simulateCrowd(70, seeded(2));
+    const back = unpackDots(packDots(crowd));
+    expect(back).toHaveLength(700);
+    back.forEach((d, i) => {
+      expect(Math.abs(d.x - crowd[i].x)).toBeLessThan(0.02);
+      expect(Math.abs(d.y - crowd[i].y)).toBeLessThan(0.02);
+    });
+  });
 });

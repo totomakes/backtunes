@@ -2,20 +2,15 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useSyncExternalStore } from "react";
-import { euclid } from "@/audio/scheduler";
-import { Board } from "@/board/Board";
-import { cellOf, type Cells } from "@/board/cells";
+import { chance } from "@/audio/conductor";
+import type { Dot } from "@/audio/types";
+import { Field } from "@/board/Field";
 import { explain, type Room } from "@/lib/room";
 import { db, ensureUser } from "@/lib/supabase";
 
-/** A silent sample groove for the front page. */
-const demo: Cells = (() => {
-  const cells = new Array<number>(16 * 12).fill(0);
-  [[0, 5, 2], [1, 2, 11], [3, 4, 0], [5, 5, 1], [6, 4, 3], [8, 3, 7], [9, 3, 4], [11, 5, 6]].forEach(([row, hits, shift]) =>
-    euclid(16, hits, shift).forEach((on, s) => { if (on) cells[cellOf(s, row)] = 1 + ((s * 7 + row) % 5); }));
-  return cells;
-})();
-const demoStep = () => Math.floor(performance.now() / 121) % 16;
+/** A silent sample crowd for the front page. Same spots on every visit. */
+const demo: Dot[] = Array.from({ length: 60 }, (_, i) => ({ id: `demo-${i}`, userId: "", x: chance(4, i * 2), y: chance(4, i * 2 + 1) }));
+const demoBeam = () => (performance.now() / 3870) % 1;
 
 export default function Home() {
   const router = useRouter();
@@ -59,7 +54,7 @@ export default function Home() {
         </form>
         {error && <p className="mt-4 text-live" role="alert">{error}</p>}
       </div>
-      <Board className="h-[46dvh] w-full lg:h-[72dvh]" cells={demo} steps={16} playhead={demoStep} label="Example board with dots lighting up in time" />
+      <Field className="h-[46dvh] w-full lg:h-[80dvh]" dots={demo} beam={demoBeam} label="Example field with dots lighting up as a beam passes" />
     </main>
   );
 }

@@ -1,0 +1,70 @@
+import { STEPS_PER_BAR, type Lane } from "./types";
+import type { Vibe } from "./vibes";
+
+/**
+ * The conductor. Nobody chooses tempo tricks, drops or busy parts: the app does, the way a
+ * band would, so a board that stays the same never sounds the same for long.
+ * Every 8 bars it picks a new section. Same seed, same journey.
+ */
+export interface Section {
+  name: "groove" | "lift" | "wide" | "breakdown" | "drive";
+  /** Bars the beam takes for one lap. A longer lap gives the same dots more room. */
+  lapBars: 1 | 2;
+  /** 2 = the beam goes around twice as fast. */
+  speed: 1 | 2;
+  kick: boolean;
+  /** Extra off-grid hats. */
+  busyHats: boolean;
+  /** Multiplies how many hits each layer may play. */
+  density: Record<Lane, number>;
+  /** Multiplies the echo and reverb. */
+  space: number;
+}
+
+export const SECTION_BARS = 8;
+
+const SECTIONS: Record<Section["name"], Section> = {
+  groove: { name: "groove", lapBars: 1, speed: 1, kick: true, busyHats: false, density: { bass: 1, pad: 1, lead: 1, sparkle: 1 }, space: 1 },
+  lift: { name: "lift", lapBars: 1, speed: 2, kick: true, busyHats: true, density: { bass: 0.5, pad: 0.5, lead: 0.7, sparkle: 0.9 }, space: 1 },
+  wide: { name: "wide", lapBars: 2, speed: 1, kick: true, busyHats: false, density: { bass: 0.8, pad: 1.2, lead: 0.8, sparkle: 1 }, space: 1.3 },
+  breakdown: { name: "breakdown", lapBars: 2, speed: 1, kick: false, busyHats: false, density: { bass: 0.5, pad: 1.4, lead: 0.9, sparkle: 1.2 }, space: 1.7 },
+  drive: { name: "drive", lapBars: 1, speed: 1, kick: true, busyHats: true, density: { bass: 1.3, pad: 0.7, lead: 1.2, sparkle: 0.7 }, space: 0.8 },
+};
+
+/** A repeatable random number for a seed and a position. */
+export function chance(seed: number, at: number): number {
+  let h = Math.imul(seed ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(at + 1, 0xc2b2ae35);
+  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
+  h = Math.imul(h ^ (h >>> 13), 0x297a2d39);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+/** The section playing at number `n`. Always opens on the plain groove and never repeats back to back. */
+export function sectionAt(n: number, seed: number, vibe: Vibe): Section {
+  let current = SECTIONS.groove;
+  for (let i = 1; i <= n; i++) {
+    // Calm genres never go double time. A breakdown always lands back on a full beat.
+    const pool = Object.values(SECTIONS).filter((s) =>
+      s.name !== current.name && (vibe.calm ? s.speed === 1 && s.name !== "drive" : true)
+      && !(current.name === "breakdown" && s.name === "wide"));
+    current = pool[Math.floor(chance(seed, i) * pool.length)];
+  }
+  return current;
+}
+
+/** Drum velocities for one step, with small changes from bar to bar and a fill before each new section. */
+export function drumsAt(vibe: Vibe, section: Section, bar: number, step: number, seed: number) {
+  const at = (p: string) => (p[step] === "." ? 0 : Number(p[step]) / 9);
+  const dice = chance(seed, 1000 + bar * STEPS_PER_BAR + step);
+  const last = bar % SECTION_BARS === SECTION_BARS - 1;
+  const rolling = last && step >= 12 && !vibe.calm;
+  let hat = at(vibe.drums.hat);
+  if (hat && dice < 0.12) hat = 0;
+  else if (!hat && vibe.drums.hat.includes("2") && dice > (section.busyHats ? 0.55 : 0.93)) hat = 0.2;
+  return {
+    kick: section.kick && !rolling ? at(vibe.drums.kick) : 0,
+    clap: rolling ? 0.3 + (step - 12) * 0.15 : at(vibe.drums.clap),
+    hat,
+    openHat: section.kick ? at(vibe.drums.openHat) : 0,
+  };
+}

@@ -1,27 +1,18 @@
 import * as Tone from "tone";
 import { midiToHz, groovePad, pitchTable } from "./harmony";
-import { fillDots, planLoop, type Voice } from "./scheduler";
-import { LANES, STEPS_PER_BAR, laneOf, type Dot, type Lane } from "./types";
+import { planLoop, type Voice } from "./scheduler";
+import { LANES, STEPS_PER_BAR, laneOf, type Dot, type Lane, type Seat } from "./types";
+import { seat } from "./field";
 import { vibeOf, type Vibe } from "./vibes";
 import { tuneRate } from "./voice";
+import { SECTION_BARS, drumsAt, sectionAt, type Section } from "./conductor";
 import { Tape } from "./tape";
 
-export interface EngineSettings {
-  vibe: string;
-  bpm: number | null;
-  bars: number;
-  doubleTime: boolean;
-  fill: boolean;
-  muted: Lane[];
-}
-
-/** A dot that just sounded, for the visuals. `time` is on the audio clock. */
+/** A note that just sounded, for the visuals. `time` is on the audio clock. */
 export interface Hit {
   time: number;
-  step: number;
-  row: number;
   lane: Lane;
-  dotIds: string[];
+  dots: Seat[];
 }
 
 export interface Clip {
@@ -72,7 +63,6 @@ function impulse(seconds: number): Tone.ToneAudioBuffer {
 export class Engine {
   /** Kept so nodes made later land in the same context, live or offline. */
   private ctx = Tone.getContext();
-  private settings: EngineSettings = { vibe: "house", bpm: null, bars: 1, doubleTime: false, fill: true, muted: [] };
   private vibe: Vibe = vibeOf("house");
   private nextVibe: Vibe | null = null;
   private pitches = pitchTable(this.vibe);
@@ -82,6 +72,12 @@ export class Engine {
   private planKey = "";
   private dirty = true;
   private tick = 0;
+  /** Every session takes its own route through the sections. */
+  private seed = Math.floor(Math.random() * 1e9);
+  private section: Section = sectionAt(0, 0, this.vibe);
+  /** Step within the current lap, and laps done. */
+  private lapStep = 0;
+  private lap = 0;
   private hits: Hit[] = [];
   private marks: { time: number; step: number; bar: number }[] = [];
   private clips = new Map<string, Clip>();
@@ -120,8 +116,8 @@ export class Engine {
   });
   private chordTone = new Tone.Filter({ frequency: 2400, type: "lowpass" });
   private chords = new Tone.PolySynth(Tone.Synth, {
-    oscillator: { type: "fatsawtooth", count: 2, spread: 24 }, volume: -21,
-    envelope: { attack: 0.02, decay: 0.25, sustain: 0.55, release: 0.45 },
+    oscillator: { type: "fatsawtooth", count: 2, spread: 24 }, volume: -30,
+    envelope: { attack: 0.3, decay: 0.5, sustain: 0.8, release: 0.8 },
   });
 
   private lanes = Object.fromEntries(
@@ -209,7 +205,12 @@ export class Engine {
     if (nav.audioSession) nav.audioSession.type = "playback";
     await Tone.start();
     this.tape ??= await Tape.create(this.limit).catch(() => null);
-    this.tick = 0;
+    this.tick = this.lapStep = this.lap = 0;
+    this.marks = [];
+    this.hits = [];
+    this.openUp(Tone.now());
+    this.placedAt.clear();
+    this.setSection(0);
     Tone.getTransport().start("+0.1");
   }
 
@@ -227,31 +228,29 @@ export class Engine {
     return !!this.tape;
   }
 
-  set(next: EngineSettings) {
-    const vibe = vibeOf(next.vibe);
-    if (vibe.id !== this.vibe.id) {
-      // Changes land on the next bar. If nothing is playing they land now.
-      this.nextVibe = vibe;
-    } else {
-      this.nextVibe = null;
-    }
-    this.settings = next;
-    this.dirty = true;
-    if (Tone.getTransport().state !== "started") {
-      if (this.nextVibe) this.vibe = this.nextVibe;
-      this.nextVibe = null;
-      this.applyVibe();
-    } else if (!this.nextVibe) {
-      this.applyTempo();
-    }
+  /** Takes effect on the next bar, or at once when nothing is playing. */
+  setGenre(id: string) {
+    const vibe = vibeOf(id);
+    this.nextVibe = vibe.id === this.vibe.id ? null : vibe;
+    if (this.nextVibe && Tone.getTransport().state !== "started") this.swapVibe();
   }
 
-  setVolume(v: number) {
-    this.volume.gain.rampTo(v, 0.05);
+  private swapVibe() {
+    this.vibe = this.nextVibe!;
+    this.nextVibe = null;
+    this.applyVibe();
+  }
+
+  private setSection(bar: number) {
+    this.section = sectionAt(Math.floor(bar / SECTION_BARS), this.seed, this.vibe);
+    this.lapStep = 0;
+    this.dirty = true;
+    this.toReverb.gain.rampTo(this.vibe.reverb * this.section.space, 0.4);
+    this.toDelay.gain.rampTo(this.vibe.delay * this.section.space, 0.4);
   }
 
   setDots(dots: Dot[]) {
-    const now = this.loopNumber();
+    const now = this.lap;
     const known = this.placedAt;
     this.placedAt = new Map(dots.map((d) => [d.id, known.get(d.id) ?? now]));
     this.dots = dots;
@@ -269,25 +268,36 @@ export class Engine {
 
   // Read by the visuals ---------------------------------------------------
 
-  /** Where the playhead is right now, as heard (not as scheduled). */
-  position(): { step: number; bar: number; chord: string } | null {
-    const now = Tone.getContext().immediate();
+  /** Where the beam is right now, as heard (not as scheduled). `phase` is 0-1 around the field. */
+  position(): { phase: number; bar: number; chord: string } | null {
+    if (Tone.getTransport().state !== "started") return null;
+    const now = this.ctx.immediate();
     while (this.marks.length > 1 && this.marks[1].time <= now) this.marks.shift();
     const m = this.marks[0];
     if (!m || m.time > now) return null;
-    return { step: m.step, bar: m.bar, chord: this.vibe.chords[m.bar % 4].name };
+    const into = Math.min(1, (now - m.time) / this.stepSeconds);
+    return { phase: ((m.step + into) / this.steps) % 1, bar: m.bar, chord: this.vibe.chords[m.bar % 4].name };
+  }
+
+  private get stepSeconds() {
+    return 15 / this.tempo / this.section.speed;
+  }
+
+  /** Seconds for the beam to go around once. */
+  get lapSeconds() {
+    return this.stepSeconds * this.steps;
   }
 
   /** Hits that became audible since the last call. */
   drainHits(): Hit[] {
-    const now = Tone.getContext().immediate();
+    const now = this.ctx.immediate();
     let n = 0;
     while (n < this.hits.length && this.hits[n].time <= now) n++;
     return this.hits.splice(0, n);
   }
 
   get tempo() {
-    return this.settings.bpm ?? this.vibe.bpm;
+    return this.vibe.bpm;
   }
 
   // Recording -------------------------------------------------------------
@@ -414,28 +424,22 @@ export class Engine {
     const v = this.vibe;
     this.pitches = pitchTable(v);
     this.applyTempo();
-    this.toReverb.gain.value = v.reverb;
-    this.toDelay.gain.value = v.delay;
+    this.setSection(Math.floor(this.tick / STEPS_PER_BAR));
     this.chordTone.frequency.value = v.padCutoff;
-    this.chords.set({ envelope: { attack: v.padAttack } });
     this.pad.set({ envelope: { attack: Math.max(0.02, v.padAttack * 0.6) } });
   }
 
   private get steps() {
-    return this.settings.bars * STEPS_PER_BAR;
-  }
-
-  private loopNumber() {
-    return Math.floor((this.tick * (this.settings.doubleTime ? 2 : 1)) / this.steps);
+    return this.section.lapBars * STEPS_PER_BAR;
   }
 
   private planFor(loop: number): Voice[][] {
     const key = `${loop}/${this.steps}`;
     if (this.dirty || key !== this.planKey) {
-      const dots = this.settings.fill ? [...this.dots, ...fillDots(this.dots, this.steps)] : this.dots;
+      const seats = this.dots.map((d) => seat(d, this.steps));
       const fresh = new Set<string>();
       for (const [id, at] of this.placedAt) if (loop - at <= 1) fresh.add(id);
-      this.plan = planLoop(dots, { steps: this.steps, loop, muted: this.settings.muted, fresh });
+      this.plan = planLoop(seats, { steps: this.steps, loop, density: this.section.density, fresh });
       this.planKey = key;
       this.dirty = false;
     }
@@ -449,26 +453,24 @@ export class Engine {
     const sixteenth = 15 / this.tempo;
 
     if (step === 0) {
-      if (this.nextVibe) {
-        this.vibe = this.nextVibe;
-        this.nextVibe = null;
-        this.applyVibe();
-      }
+      if (this.nextVibe) this.swapVibe();
+      if (bar % SECTION_BARS === 0) this.setSection(bar);
       this.retuneRinging(bar, time);
       this.arrange(bar, time);
       if (bar === this.restUntilBar) this.openUp(time);
     }
     const resting = bar < this.restUntilBar;
 
-    // Double time: the crowd's board runs twice as fast over the same groove.
-    const speed = this.settings.doubleTime ? 2 : 1;
+    const speed = this.section.speed;
     for (let k = 0; k < speed; k++) {
-      const at = tick * speed + k;
-      const boardStep = at % this.steps;
       const when = time + (k * sixteenth) / speed;
-      this.marks.push({ time: when, step: boardStep, bar });
-      const plan = this.planFor(Math.floor(at / this.steps));
-      if (!resting) this.playCrowd(plan[boardStep], boardStep, bar, when, sixteenth / speed);
+      this.marks.push({ time: when, step: this.lapStep, bar });
+      const plan = this.planFor(this.lap);
+      if (!resting) this.playCrowd(plan[this.lapStep], this.lapStep, bar, when, sixteenth / speed);
+      if (++this.lapStep >= this.steps) {
+        this.lapStep = 0;
+        this.lap++;
+      }
     }
     if (!resting) this.playGroove(step, bar, time, sixteenth);
     if (this.marks.length > 256) this.marks.splice(0, 128);
@@ -480,11 +482,10 @@ export class Engine {
     this.chords.triggerAttackRelease(notes, seconds, time, 0.8);
   }
 
+  /** The base: drums, a low root and a faint bed under them. No tune. */
   private playGroove(step: number, bar: number, time: number, sixteenth: number) {
-    const { drums, bassLine, chordHits, pump } = this.vibe;
-    const vel = (pattern: string) => (pattern[step] === "." ? 0 : Number(pattern[step]) / 9);
-
-    const kick = vel(drums.kick);
+    const { pulse, pump } = this.vibe;
+    const { kick, clap, hat, openHat } = drumsAt(this.vibe, this.section, bar, step, this.seed);
     if (kick) {
       this.kick.triggerAttackRelease("F1", 0.2, time, kick);
       if (pump) {
@@ -495,27 +496,16 @@ export class Engine {
         g.linearRampToValueAtTime(1, time + sixteenth * 3.2);
       }
     }
-    const clap = vel(drums.clap);
     if (clap) this.clap.triggerAttackRelease(0.12, time, clap);
-    const hat = vel(drums.hat);
     if (hat) this.hat.triggerAttackRelease(0.03, time, hat);
-    // Double time also doubles the hats, so the whole beat lifts.
-    if (hat && this.settings.doubleTime) this.hat.triggerAttackRelease(0.02, time + sixteenth / 2, hat * 0.6);
-    const open = vel(drums.openHat);
-    if (open) this.openHat.triggerAttackRelease(0.12, time, open);
+    if (openHat) this.openHat.triggerAttackRelease(0.12, time, openHat);
+    if (step === 0) this.strike(bar, time, sixteenth * 15);
 
-    if (chordHits.includes(step)) {
-      const next = chordHits.find((s) => s > step) ?? STEPS_PER_BAR;
-      this.strike(bar, time, (next - step) * sixteenth * 0.8);
-    }
-
-    // The bass is one voice. Once the crowd holds enough of it, the groove's line steps back.
-    const crowdBass = this.settings.muted.includes("bass") ? 0
-      : this.plan.filter((s) => s.some((v) => v.lane === "bass")).length / this.settings.bars;
-    if (bassLine[step] !== "." && crowdBass < 3 && !this.bassBusy(time)) {
-      const note = this.pitches[bar % 4][bassLine[step] === "f" ? 1 : 0];
-      const length = bassLine.replace(/\./g, "").length === 1 ? sixteenth * 14 : sixteenth * 1.6;
-      this.playBass(note, length, time, 0.75, 0);
+    // Once the crowd's own bass is busy enough, the pulse steps back.
+    const crowdBass = this.plan.filter((s) => s.some((v) => v.lane === "bass")).length / this.section.lapBars;
+    if (pulse[step] === "x" && crowdBass < 3 && !this.bassBusy(time)) {
+      const long = pulse.indexOf("x") === pulse.lastIndexOf("x");
+      this.playBass(this.pitches[bar % 4][0], sixteenth * (long ? 14 : 1.8), time, 0.7, 0);
     }
   }
 
@@ -532,8 +522,11 @@ export class Engine {
 
   private playCrowd(voices: Voice[], step: number, bar: number, time: number, sixteenth: number) {
     const silent = this.take?.kind === "full" && bar - this.take.start >= 0 && bar - this.take.start < INTRO_BARS;
+    const beat = time;
     for (const v of voices) {
       if (silent) break;
+      // Keep up to a quarter step of how people really tapped. Loose, never late. Bass stays tight.
+      const time = beat + (v.lane === "bass" ? 0 : v.lean * 0.25 * sixteenth);
       const midi = this.pitches[bar % 4][v.row];
       const hz = midiToHz(midi);
       // Lean on the beat a little: a flat velocity is what makes sequencers sound like machines.
@@ -556,7 +549,7 @@ export class Engine {
         open.setTargetAtTime(6000 + 6000 * v.brightness, time, 0.01);
         this.sparkle.triggerAttackRelease(hz, sixteenth, time, velocity);
       }
-      this.hits.push({ time, step, row: v.row, lane: v.lane, dotIds: v.dotIds });
+      this.hits.push({ time, lane: v.lane, dots: v.dots });
     }
   }
 

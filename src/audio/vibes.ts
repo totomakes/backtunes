@@ -20,10 +20,10 @@ export interface Vibe {
   chords: [Chord, Chord, Chord, Chord];
   /** 16-step patterns, velocity 0-9 per step. */
   drums: { kick: string; clap: string; hat: string; openHat: string };
-  /** Groove bass line. "." rest, "r" root, "f" second bass tone. */
-  bassLine: string;
-  /** Steps where the groove re-strikes its chord. */
-  chordHits: number[];
+  /** Where the base pulses the chord's root. One note only: the melody belongs to the dots. */
+  pulse: string;
+  /** No double time, no drum rolls. */
+  calm: boolean;
   /** 0-1, delays every second 16th. */
   swing: number;
   /** How far the kick ducks the other layers, 0-1. */
@@ -57,18 +57,18 @@ export const VIBES: Record<VibeId, Vibe> = {
       hat: "3.4.3.4.3.4.3.42",
       openHat: "..6...6...6...6.",
     },
-    bassLine: "..r..r....r..rf.",
-    chordHits: [0, 3, 6, 10, 13],
+    pulse: "..x...x...x...x.",
+    calm: false,
     swing: 0.08,
     pump: 0.6,
     padAttack: 0.02,
-    padCutoff: 2400,
+    padCutoff: 800,
     reverb: 0.3,
     delay: 0.22,
   },
   synthwave: {
     id: "synthwave",
-    name: "Cyber Synthwave",
+    name: "Synthwave",
     blurb: "Neon night drive",
     bpm: 112,
     pentatonic: [A, C, D, E, G],
@@ -84,18 +84,18 @@ export const VIBES: Record<VibeId, Vibe> = {
       hat: "4.4.4.4.4.4.4.4.",
       openHat: "..............5.",
     },
-    bassLine: "r.r.r.r.r.r.r.f.",
-    chordHits: [0, 8],
+    pulse: "x...x...x...x...",
+    calm: false,
     swing: 0,
     pump: 0.35,
     padAttack: 0.04,
-    padCutoff: 1900,
+    padCutoff: 633,
     reverb: 0.34,
     delay: 0.28,
   },
   lofi: {
     id: "lofi",
-    name: "Lo-Fi Chill",
+    name: "Lo-Fi",
     blurb: "Soft, dusty, swung",
     bpm: 92,
     pentatonic: [F, G, A, C, D],
@@ -111,18 +111,18 @@ export const VIBES: Record<VibeId, Vibe> = {
       hat: "3.2.3.2.3.2.3.22",
       openHat: "................",
     },
-    bassLine: "r......r..f.....",
-    chordHits: [0, 7],
+    pulse: "x.........x.....",
+    calm: true,
     swing: 0.34,
     pump: 0.15,
     padAttack: 0.015,
-    padCutoff: 1300,
+    padCutoff: 433,
     reverb: 0.24,
     delay: 0.16,
   },
   ambient: {
     id: "ambient",
-    name: "Ambient Zen",
+    name: "Ambient",
     blurb: "No drums, long echoes",
     bpm: 84,
     pentatonic: [C, D, E, G, A],
@@ -138,12 +138,12 @@ export const VIBES: Record<VibeId, Vibe> = {
       hat: "......1.......1.",
       openHat: "................",
     },
-    bassLine: "r...............",
-    chordHits: [0],
+    pulse: "x...............",
+    calm: true,
     swing: 0,
     pump: 0,
     padAttack: 0.6,
-    padCutoff: 1500,
+    padCutoff: 500,
     reverb: 0.55,
     delay: 0.34,
   },
