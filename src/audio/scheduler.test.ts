@@ -44,6 +44,9 @@ describe("rules", () => {
     expect(merged).toHaveLength(1);
     expect(merged[0].gain).toBeGreaterThan(one.gain);
     expect(merged[0].brightness).toBeGreaterThan(one.brightness);
+    expect(one).toMatchObject({ gain: 0.58, brightness: 0.25 });
+    const crowd = planLoop(Array.from({ length: 10 }, (_, i) => dot(`${i}`, 0, 8)), { steps: 16, loop: 0 })[0];
+    expect(crowd).toMatchObject([{ gain: 1, brightness: 1 }]);
   });
 
   it("plays a fresh tap right away, even on a packed board", () => {

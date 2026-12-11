@@ -7,7 +7,7 @@ import { vibeOf, type Vibe } from "./vibes";
 import { VOICED_SHARE, VOICE_RATE, analyseVoice, decodeWav, singAt, voiceNote, type Voice as Singer } from "./voice";
 import { SECTION_BARS, drumsAt, sectionAt, type Section } from "./conductor";
 import { Tape } from "./tape";
-import { Drumkit, KITS, playNote, type Patch } from "./patches";
+import { Drumkit, KITS, KIT_LEVEL, playNote, type Patch } from "./patches";
 
 /** A note that just sounded, for the visuals. `time` is on the audio clock. */
 export interface Hit {
@@ -46,13 +46,15 @@ export interface TakeResult {
 
 const INTRO_BARS = 4;
 const CLOSING_BARS = 4;
-const TAIL_SECONDS = 3.5;
 /** Most voice notes sounding together. A new one fades out the oldest. */
 const MAX_CLIPS = 3;
+/** The sweep filter: fully open, where an intro starts, and where a closing ends. */
 const OPEN = 18000;
 const GLIDE_SECONDS = 4;
-/** Make-up gain after the compressor. */
-const LEVEL = 1.6;
+const INTRO_HZ = 380;
+const CLOSING_HZ = 600;
+/** Master level after the compressor. The document says 0.88; 3 dB more keeps phones loud enough. */
+const LEVEL = 1.25;
 
 /** A faint triangle tone under sung notes, gluing the voice to the chord. */
 const SHIMMER: Patch = { oscs: [{ type: "triangle", ratio: 1 }], peak: 0.11, attack: 0.02, length: 0.6 };
@@ -71,8 +73,8 @@ function impulse(seconds: number, decay: number): Tone.ToneAudioBuffer {
  * The Stage's instrument. Plays the drums, asks the scheduler which dots sound on each
  * step, turns rows into pitches for the current chord, and mixes it all.
  *
- * MUSICAL REFACTOR: master bus, effects, instruments and voice playback follow the SonicCanvas
- * replication spec (sections 5 and 6.3), written by another model. The base is drums only, so
+ * MUSICAL REFACTOR: master bus, effects, instruments and the shape of a full take follow another
+ * model's document (AUDIO_SYSTEM.md, sections 3, 5 and 6). The base is drums only, so
  * every note you hear comes from a dot.
  */
 export class Engine {
@@ -100,8 +102,9 @@ export class Engine {
   private ringing: { source: Tone.ToneBufferSource; clip: Clip; midi: number; up: number; until: number }[] = [];
 
   private master = new Tone.Gain(1);
-  private sweep = new Tone.Filter({ frequency: OPEN, type: "lowpass", rolloff: -24 });
+  private sweep = new Tone.Filter({ frequency: OPEN, type: "lowpass", Q: 0.8 });
   private glue = new Tone.Compressor({ threshold: -14, ratio: 6, attack: 0.004, release: 0.16, knee: 18 });
+  /** The document has no limiter. It only catches the odd peak, so the speakers never clip. */
   private limit = new Tone.Limiter(-1);
   readonly meter = new Tone.Analyser("fft", 128);
 
@@ -110,13 +113,10 @@ export class Engine {
   private duck = new Tone.Gain(1);
   private toReverb = new Tone.Gain(0.34);
   private toDelay = new Tone.Gain(0.25);
-  private delay = new Tone.FeedbackDelay({ delayTime: 0.375, feedback: 0.32, wet: 1 });
+  private delay = new Tone.Delay({ delayTime: 0.375, maxDelay: 1.5 });
   private kit = new Drumkit(this.ctx, this.drums, this.toReverb);
-  private lanes: Record<Lane, Tone.Panner> = {
-    bass: new Tone.Panner({ pan: 0, channelCount: 2 }),
-    pad: new Tone.Panner({ pan: -0.2, channelCount: 2 }),
-    lead: new Tone.Panner({ pan: 0.12, channelCount: 2 }),
-    sparkle: new Tone.Panner({ pan: 0.3, channelCount: 2 }),
+  private lanes: Record<Lane, Tone.Gain> = {
+    bass: new Tone.Gain(1), pad: new Tone.Gain(1), lead: new Tone.Gain(1), sparkle: new Tone.Gain(1),
   };
   /** Sung notes lose their rumble, claps and "tss" keep only their snap. */
   private sung = new Tone.Filter({ frequency: 180, type: "highpass" });
@@ -124,7 +124,6 @@ export class Engine {
 
   private tape: Tape | null = null;
   private take: { kind: "full" | "loop"; start: number; crowdBars: number; startTime: number; finish: boolean } | null = null;
-  private restUntilBar = -1;
   onTake: (p: TakeProgress | null) => void = () => {};
   onTakeDone: (r: TakeResult) => void = () => {};
 
@@ -138,7 +137,10 @@ export class Engine {
     const reverb = new Tone.Convolver({ normalize: true });
     reverb.buffer = impulse(2, 2.7);
     this.toReverb.chain(reverb, new Tone.Filter({ frequency: 4200, type: "lowpass" }), this.master);
-    this.toDelay.chain(this.delay, new Tone.Filter({ frequency: 1600, type: "bandpass" }), this.master);
+    // The band-pass sits inside the loop, so every repeat is thinner and further away.
+    const thin = new Tone.Filter({ frequency: 1600, type: "bandpass" });
+    this.toDelay.chain(this.delay, thin, this.master);
+    thin.chain(new Tone.Gain(0.32), this.delay);
 
     // Drums stay dry. Everything from the dots ducks a little under the kick.
     this.drums.connect(this.master);
@@ -146,15 +148,9 @@ export class Engine {
     for (const lane of Object.values(this.lanes)) lane.connect(this.crowd);
     this.sung.connect(this.lanes.lead);
     this.snap.connect(this.lanes.sparkle);
-    // The sends follow the crowd's level, so an intro without the crowd has no ghost echoes.
-    const [wet, echo] = [new Tone.Gain(1), new Tone.Gain(1)];
-    this.lanes.pad.connect(wet);
-    for (const lane of [this.lanes.lead, this.lanes.sparkle]) {
-      lane.connect(wet);
-      lane.connect(echo);
-    }
-    wet.connect(this.toReverb);
-    echo.connect(this.toDelay);
+    // The bass never touches an effect, so the low end stays tight.
+    this.lanes.pad.connect(this.toReverb);
+    for (const lane of [this.lanes.lead, this.lanes.sparkle]) lane.fan(this.toReverb, this.toDelay);
 
     this.applyVibe();
     Tone.getTransport().scheduleRepeat((time) => this.onStep(time), "16n", 0);
@@ -189,7 +185,6 @@ export class Engine {
     this.marks = [];
     this.hits = [];
     this.placedAt.clear();
-    this.restUntilBar = -1;
     this.setSection(tick);
     this.dirty = true;
     transport.start(`+${delay}`);
@@ -418,24 +413,25 @@ export class Engine {
       if (into === 0) {
         // Intro: groove only, the filter opens over four bars.
         this.crowd.gain.rampTo(0, 0.02, time);
-        this.sweep.frequency.setValueAtTime(260, time);
+        this.sweep.frequency.setValueAtTime(INTRO_HZ, time);
         this.sweep.frequency.exponentialRampToValueAtTime(OPEN, time + four);
       } else if (into === INTRO_BARS) {
         this.crowd.gain.rampTo(1, 0.02, time);
       } else if (into === closing) {
-        // Closing: the filter closes, then the drums leave.
+        // Closing: the crowd has stopped, and the filter closes over the drums for two bars.
         this.sweep.frequency.setValueAtTime(OPEN, time);
-        this.sweep.frequency.exponentialRampToValueAtTime(700, time + four);
+        this.sweep.frequency.exponentialRampToValueAtTime(CLOSING_HZ, time + four / 2);
       } else if (into === closing + 2) {
+        // Then the drums leave too, and one home chord rings into the reverb until the end.
+        // Long notes add up, so each is soft enough to sit at the level the crowd had.
         this.drums.gain.rampTo(0, 0.05, time);
-      } else if (into === closing + CLOSING_BARS) {
-        // One last home chord, left to ring. Everything rests until it is saved.
         const home = this.pitches[0];
         const kit = KITS[this.vibe.kit];
-        for (const row of [3, 4, 5]) playNote(this.ctx, this.lanes.pad, KITS.synth.pad, midiToHz(home[row]), 0.9, time, 0.3, 3.5);
-        playNote(this.ctx, this.lanes.bass, kit.bass, midiToHz(home[0]), 1, time, 0, 4);
-        this.restUntilBar = bar + Math.ceil((TAIL_SECONDS + 0.5) / (four / 4));
-        this.saveTake(t.startTime, time + TAIL_SECONDS);
+        for (const row of [3, 4, 5]) playNote(this.ctx, this.lanes.pad, KITS.synth.pad, midiToHz(home[row]), 0.35, time, 0.25, 3.5);
+        playNote(this.ctx, this.lanes.bass, kit.bass, midiToHz(home[0]), 0.35, time, 0.25, 4);
+      } else if (into === closing + CLOSING_BARS) {
+        this.openUp(time);
+        this.saveTake(t.startTime, time);
         return;
       }
     }
@@ -512,28 +508,35 @@ export class Engine {
       if (bar % SECTION_BARS === 0) this.setSection(tick);
       this.retuneRinging(bar, time);
       this.arrange(bar, time);
-      if (bar === this.restUntilBar) this.openUp(time);
     }
-    const resting = bar < this.restUntilBar;
 
     this.marks.push({ time, step: this.lapStep, bar, tick });
     const plan = this.planFor(this.lap);
-    if (!resting) this.playCrowd(plan[this.lapStep], this.lapStep, bar, time, sixteenth);
+    this.playCrowd(plan[this.lapStep], this.lapStep, bar, time, sixteenth);
     if (++this.lapStep >= this.steps) {
       this.lapStep = 0;
       this.lap++;
     }
-    if (!resting) this.playGroove(step, bar, time, sixteenth);
+    this.playGroove(step, bar, time, sixteenth);
     if (this.marks.length > 256) this.marks.splice(0, 128);
     if (this.hits.length > 512) this.hits.splice(0, 256);
+  }
+
+  /** A full take opens and closes without the crowd. */
+  private drumsAlone(bar: number) {
+    const t = this.take;
+    const into = t?.kind === "full" ? bar - t.start : -1;
+    return into >= 0 && (into < INTRO_BARS || into >= INTRO_BARS + t!.crowdBars);
   }
 
   /** The base: drums only. */
   private playGroove(step: number, bar: number, time: number, sixteenth: number) {
     if (!this.beat) return;
-    const d = drumsAt(this.vibe, this.section, bar, step, this.seed);
+    // A breakdown drops the kick, but not where a take has nothing else playing.
+    const section = this.drumsAlone(bar) ? { ...this.section, kick: true } : this.section;
+    const d = drumsAt(this.vibe, section, bar, step, this.seed);
     if (d.kick) {
-      this.kit.kick(d.kick, time);
+      this.kit.kick(d.kick, time, this.vibe.drums.kickPeak);
       if (this.vibe.pump) {
         const g = this.duck.gain;
         g.cancelScheduledValues(time);
@@ -550,8 +553,7 @@ export class Engine {
   }
 
   private playCrowd(voices: Voice[], step: number, bar: number, beat: number, sixteenth: number) {
-    const into = this.take?.kind === "full" ? bar - this.take.start : -1;
-    if (into >= 0 && into < INTRO_BARS) return;
+    if (this.drumsAlone(bar)) return;
     const kit = KITS[this.vibe.kit];
     for (const v of voices) {
       // Keep up to a quarter step of how people really tapped. Loose, never late. Bass stays tight.
@@ -566,7 +568,7 @@ export class Engine {
         this.playClip(clip, midi, up, gain, time);
         if (midi) playNote(this.ctx, this.toReverb, SHIMMER, midiToHz(midi), gain, time);
       } else {
-        playNote(this.ctx, this.lanes[v.lane], kit[v.lane], hz, gain, time, v.brightness);
+        playNote(this.ctx, this.lanes[v.lane], kit[v.lane], hz, gain * KIT_LEVEL[this.vibe.kit], time, v.brightness);
       }
       this.hits.push({ time, lane: v.lane, dots: v.dots });
     }
