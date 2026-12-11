@@ -7,6 +7,8 @@ import { chance } from "@/audio/conductor";
 import type { Dot } from "@/audio/types";
 import { vibeOf } from "@/audio/vibes";
 import { Field } from "@/board/Field";
+import { Dancer } from "@/components/Dancer";
+import { HomeLogo, XLink } from "@/components/Logo";
 import { useLiveSession } from "@/lib/useLiveSession";
 
 /** A silent sample crowd, shown when nobody is playing. Same spots on every visit. */
@@ -35,12 +37,17 @@ export default function Home() {
   // One bar per pass, at the genre's own tempo.
   const bar = (60 / vibeOf(live?.vibe ?? "house").bpm) * 4000;
   const beam = useCallback(() => (performance.now() / bar) % 1, [bar]);
+  // The tiger counts 16ths: sixteen to the bar, on the same clock as the beam.
+  const tick = useCallback(() => (performance.now() / bar) * 16, [bar]);
 
   return (
     <main className="mx-auto max-w-7xl p-6 lg:p-12">
       <div className="grid gap-8 lg:min-h-[calc(100dvh-6rem)] lg:grid-cols-[5fr_6fr] lg:items-center lg:gap-16">
         <div>
-          <p className="text-xl font-bold">BackTunes</p>
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <HomeLogo full className="-ml-1 text-xl" />
+            <XLink />
+          </div>
           <h1 className="mt-6 max-w-[12ch] text-5xl font-extrabold leading-[1.02] text-balance sm:text-6xl xl:text-7xl">A whole room, one tune</h1>
           <p className="mt-5 max-w-[44ch] text-lg text-muted">
             Everyone taps dots on their phone. Math and chords turn all of it into smooth background music, so nobody can hit a wrong note.
@@ -56,14 +63,16 @@ export default function Home() {
           </p>
         </div>
 
-        <div className="order-first lg:order-none">
-          <div className="mb-3 flex min-h-7 items-center gap-2.5" aria-live="polite">
+        <div className="order-first min-w-0 lg:order-none">
+          <div className="mb-1 flex min-h-14 items-center gap-2.5" aria-live="polite">
             {live ? (
               <>
                 <span className="size-3 shrink-0 rounded-full bg-live" />
                 <p><strong>Playing now</strong> <span className="text-muted">{vibeOf(live.vibe).name}, {live.people} {live.people === 1 ? "person" : "people"}, {live.dots.length} {live.dots.length === 1 ? "dot" : "dots"}</span></p>
               </>
             ) : live === null && <p className="text-muted">Nobody has played yet. This is an example.</p>}
+            {/* Dances to the beam, and harder the busier the room. */}
+            <Dancer tick={tick} dots={live?.dots.length ?? 0} className="-mb-1 ml-auto w-16 shrink-0 self-end" />
           </div>
           <Field className="h-[42dvh] w-full overflow-hidden rounded-3xl lg:h-[72dvh]" dots={live ? live.dots : live === null ? demo : []} beam={beam}
             onTap={live ? () => router.push("/play") : undefined}
@@ -103,6 +112,11 @@ export default function Home() {
           See how it is made in the <a className="text-cream underline underline-offset-4" href="https://github.com/totomakes/backtunes" target="_blank" rel="noreferrer">code on GitHub</a>.
         </p>
       </section>
+
+      <footer className="mt-4 flex flex-wrap items-center justify-between gap-4 border-t border-line pt-6 pb-4">
+        <HomeLogo full />
+        <p className="text-muted">Made by <a className="text-cream underline underline-offset-4" href="https://x.com/Totomakes" target="_blank" rel="noreferrer">@Totomakes</a> for Supabase Builder Day San Salvador</p>
+      </footer>
     </main>
   );
 }

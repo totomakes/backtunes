@@ -15,6 +15,7 @@ import { ClearVote, GenreVote, Tally } from "@/components/Ballot";
 import { Console, ConsoleLine } from "@/components/Console";
 import { Dancer } from "@/components/Dancer";
 import { CopyLink, InviteSheet, TigerQr } from "@/components/Invite";
+import { HomeLogo } from "@/components/Logo";
 import { Takes } from "@/components/Takes";
 import { playerColor } from "@/lib/room";
 import { useListen } from "@/lib/useListen";
@@ -194,6 +195,7 @@ export function Room() {
         {/* Stands on the edge of the field. */}
         <Dancer tick={tick} dots={placed} className="ml-auto w-14 shrink-0 self-end" />
         <button className="btn shrink-0 px-4" onClick={() => setInviting(true)}>Invite</button>
+        <HomeLogo className="-ml-1" />
       </header>
 
       <div className="relative min-h-0 min-w-0"
@@ -231,13 +233,16 @@ export function Room() {
         )}
       </div>
 
-      <aside className="hidden min-h-0 flex-col justify-center-safe gap-4 overflow-y-auto p-6 md:flex">
-        <div className="shrink-0"><TigerQr link={link} tick={tick} dots={placed} /><CopyLink link={link} className="mt-3" /></div>
-        <div>
-          <p className="text-[clamp(1.5rem,2.6vw,2.5rem)] leading-tight font-extrabold text-balance">Scan to play</p>
-          <p className="mt-1">{count(state.people, "person", "people")}, {count(placed, "dot", "dots")}</p>
+      <aside className="hidden min-h-0 flex-col overflow-y-auto p-6 pt-3 md:flex">
+        <HomeLogo full className="-mr-2 self-end px-2" />
+        <div className="flex flex-1 flex-col justify-center-safe gap-4">
+          <div className="shrink-0"><TigerQr link={link} tick={tick} dots={placed} /><CopyLink link={link} className="mt-3" /></div>
+          <div>
+            <p className="text-[clamp(1.5rem,2.6vw,2.5rem)] leading-tight font-extrabold text-balance">Scan to play</p>
+            <p className="mt-1">{count(state.people, "person", "people")}, {count(placed, "dot", "dots")}</p>
+          </div>
+          <Takes saved={listen.saved} />
         </div>
-        <Takes saved={listen.saved} />
       </aside>
 
       <footer className="flex flex-col gap-3 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:col-span-2 md:px-6 md:max-xl:[&_.btn]:px-3 md:max-xl:[&_.btn]:text-sm">
