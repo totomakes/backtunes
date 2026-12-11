@@ -53,6 +53,7 @@ begin
   perform pg_temp.age(r);
 
   j := room_state(r);
+  perform pg_temp.t('the home page counts everyone who played, once', (live_session()->>'played')::int = 5, live_session()::text);
   perform pg_temp.t('five people need three votes', (j->>'people')::int = 5 and (j->>'need')::int = 3, j::text);
   perform pg_temp.t('and share 150 dots, 30 each', (j->>'limit')::int = 30, j::text);
   perform pg_temp.be(1); j := vote(r, 'cumbia');

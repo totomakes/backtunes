@@ -454,6 +454,9 @@ time is short.
 - **Recorded sounds die too** (`sounds_expire.sql`): untouched for 5 minutes, a voice note or sound file goes even
   when the room is at 25 dots or fewer. Plain dots still stop at 25.
 
+- **"N people have danced so far"** on the home page, next to Join and play: everyone who has ever joined, counted
+  once (`live_session().played`, `played_count.sql`). It includes test visits.
+
 ## 11. Known limits
 
 - Not tested with 70 real connections. Supabase Free allows 200 connections and 100 live messages per

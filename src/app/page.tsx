@@ -45,8 +45,11 @@ export default function Home() {
           <p className="mt-5 max-w-[44ch] text-lg text-muted">
             Everyone taps dots on their phone. Math and chords turn all of it into smooth background music, so nobody can hit a wrong note.
           </p>
-          <div className="mt-8 flex flex-wrap gap-3">
+          <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3">
             <Link className="btn btn-main min-h-14 px-8 text-lg" href="/play">Join and play</Link>
+            {!!live?.played && (
+              <p className="text-muted"><strong className="text-2xl font-extrabold text-cream tabular-nums">{live.played.toLocaleString("en")}</strong> {live.played === 1 ? "person has" : "people have"} danced so far</p>
+            )}
           </div>
           <p className="mt-8 text-muted">
             <a className="inline-flex min-h-11 items-center underline decoration-line underline-offset-4 hover:text-cream hover:decoration-cream" href="#supabase">Built with Supabase</a>
