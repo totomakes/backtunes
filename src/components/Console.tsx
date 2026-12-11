@@ -38,7 +38,8 @@ const spell = (l: Line) => `${l.dir ? `${l.dir} ` : ""}${l.text}${l.note ? ` · 
  * The console as one line, always on: each request types itself out behind a blinking cursor, and
  * when the room is quiet it loops through the last few. Tap it to open the full console.
  */
-export function ConsoleLine({ onOpen }: { onOpen: () => void }) {
+/** `docked`: a strip of its own in the page (phones), instead of floating over the canvas. */
+export function ConsoleLine({ onOpen, docked = false }: { onOpen: () => void; docked?: boolean }) {
   const lines = useSyncExternalStore(subscribe, getLines, getNoLines);
   const [shown, setShown] = useState<{ line: Line; typed: number } | null>(null);
 
@@ -75,7 +76,9 @@ export function ConsoleLine({ onOpen }: { onOpen: () => void }) {
   const done = !!line && typed >= spell(line).length;
   return (
     <button onClick={onOpen} aria-label="Open the Supabase console"
-      className="absolute inset-x-3 bottom-3 z-10 flex h-8 cursor-pointer items-center gap-2 overflow-hidden rounded-full border border-line bg-ink/80 px-3 text-left font-mono text-[11px] whitespace-nowrap backdrop-blur-sm hover:border-muted md:right-auto md:max-w-[min(42rem,calc(100%-1.5rem))] md:text-xs">
+      className={`flex cursor-pointer items-center gap-2 overflow-hidden rounded-full border border-line px-3 text-left font-mono text-[11px] whitespace-nowrap hover:border-muted md:text-xs ${docked
+        ? "h-7 w-full shrink-0 bg-ink"
+        : "absolute inset-x-3 bottom-3 z-10 h-8 bg-ink/80 backdrop-blur-sm md:right-auto md:max-w-[min(42rem,calc(100%-1.5rem))]"}`}>
       <span className="shrink-0 font-bold text-sparkle">&gt;_</span>
       {line ? (
         <span className="min-w-0 truncate">

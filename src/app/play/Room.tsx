@@ -55,6 +55,10 @@ function ClearMine({ count, onClear }: { count: number; onClear: () => void }) {
 const COARSE = "(pointer: coarse)";
 const watchPointer = (change: () => void) => { const m = matchMedia(COARSE); m.addEventListener("change", change); return () => m.removeEventListener("change", change); };
 const isTouch = () => matchMedia(COARSE).matches;
+/** Phone layout (below Tailwind's md), where the console line gets its own strip so it never covers the canvas. */
+const NARROW = "(max-width: 767.98px)";
+const watchWidth = (change: () => void) => { const m = matchMedia(NARROW); m.addEventListener("change", change); return () => m.removeEventListener("change", change); };
+const isNarrow = () => matchMedia(NARROW).matches;
 
 /** The one screen, the same for everybody. Nobody is the host: the room decides by vote. */
 export function Room() {
@@ -115,6 +119,7 @@ export function Room() {
   const [inviting, setInviting] = useState(false);
   const closeInvite = useCallback(() => setInviting(false), []);
   const touch = useSyncExternalStore(watchPointer, isTouch, () => false);
+  const narrow = useSyncExternalStore(watchWidth, isNarrow, () => false);
   const [more, setMore] = useState(false);
   const [showConsole, setShowConsole] = useState(false);
   // The ` key opens and closes the console, except while typing.
@@ -218,7 +223,7 @@ export function Room() {
             {listen.muted ? <path d="m16 9.5 5 5m0-5-5 5" /> : <path d="M15.5 9a4.2 4.2 0 0 1 0 6M18.5 6.5a7.8 7.8 0 0 1 0 11" />}
           </svg>
         </button>
-        {!more && (showConsole ? <Console onClose={() => setShowConsole(false)} /> : <ConsoleLine onOpen={() => setShowConsole(true)} />)}
+        {!more && (showConsole ? <Console onClose={() => setShowConsole(false)} /> : !narrow && <ConsoleLine onOpen={() => setShowConsole(true)} />)}
         {more && (
           <section role="dialog" aria-label="More" className="absolute inset-x-3 bottom-3 z-10 max-h-[calc(100%-1.5rem)] overflow-y-auto rounded-3xl border border-line bg-ink/95 p-4 md:hidden">
             <div className="grid grid-cols-1 gap-2">
@@ -246,6 +251,7 @@ export function Room() {
       </aside>
 
       <footer className="flex flex-col gap-3 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:col-span-2 md:px-6 md:max-xl:[&_.btn]:px-3 md:max-xl:[&_.btn]:text-sm">
+        {narrow && <ConsoleLine docked onOpen={() => setShowConsole((on) => !on)} />}
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
           <div className="w-full min-w-0 md:w-auto"><GenreVote poll={state} playing={state.song.vibe} now={now} onVote={(id) => void cast(id)} /></div>
           <div className="flex w-full items-center gap-1.5 md:hidden lg:flex lg:w-60" role="meter" aria-valuemin={0} aria-valuemax={limit} aria-valuenow={mine.length} aria-label="Your dots">
