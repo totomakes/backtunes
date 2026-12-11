@@ -195,7 +195,7 @@ export function Room() {
         {/* Stands on the edge of the field. */}
         <Dancer tick={tick} dots={placed} className="ml-auto w-14 shrink-0 self-end" />
         <button className="btn shrink-0 px-4" onClick={() => setInviting(true)}>Invite</button>
-        <HomeLogo className="-ml-1" />
+        <HomeLogo className="relative z-30 -ml-1" />
       </header>
 
       <div className="relative min-h-0 min-w-0"
@@ -234,7 +234,7 @@ export function Room() {
       </div>
 
       <aside className="hidden min-h-0 flex-col overflow-y-auto p-6 pt-3 md:flex">
-        <HomeLogo full className="-mr-2 self-end px-2" />
+        <HomeLogo full className="relative z-30 -mr-2 self-end px-2" />
         <div className="flex flex-1 flex-col justify-center-safe gap-4">
           <div className="shrink-0"><TigerQr link={link} tick={tick} dots={placed} /><CopyLink link={link} className="mt-3" /></div>
           <div>
