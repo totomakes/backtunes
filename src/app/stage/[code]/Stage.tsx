@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import QRCode from "qrcode";
 import type { Engine, TakeProgress, TakeResult } from "@/audio/engine";
 import { packDots } from "@/audio/field";
+import { MAX_DOTS } from "@/audio/types";
 import { VIBE_LIST } from "@/audio/vibes";
 import { encodeWav } from "@/audio/voice";
 import { Field } from "@/board/Field";
@@ -53,14 +54,14 @@ export function Stage({ code }: { code: string }) {
   useEffect(() => engine.current?.setDots(all), [all]);
   useEffect(() => { if (room) engine.current?.setGenre(room.vibe); }, [room]);
 
-  // After a reload, pick up the host's earlier dots once.
+  // The database decides which dots the host really has. Taps it has not confirmed yet stay on
+  // screen. This also covers the host playing from a phone or a second tab at the same time.
   const { setMine } = my;
-  const restored = useRef(false);
+  const confirmed = useRef(new Set<string>());
   useEffect(() => {
     const own = dots.filter((d) => d.userId === userId);
-    if (restored.current || !own.length) return;
-    restored.current = true;
-    setMine((m) => [...own.filter((d) => !m.some((x) => x.id === d.id)), ...m].slice(-10));
+    own.forEach((d) => confirmed.current.add(d.id));
+    setMine((m) => [...own, ...m.filter((d) => !confirmed.current.has(d.id))].slice(-MAX_DOTS));
   }, [dots, userId, setMine]);
 
   const save = async ({ kind, channels, rate }: TakeResult) => {
@@ -238,7 +239,7 @@ export function Stage({ code }: { code: string }) {
             onClick={() => { if (sure) { pretend.reset(); my.setMine([]); void clear(); } setSure(!sure); }}>
             {sure ? "Tap again to clear" : "Clear"}
           </button>
-          {playing && <button className="btn" onClick={() => { engine.current?.stop(); setPlaying(false); }}>Stop</button>}
+          {playing && !take && <button className="btn" onClick={() => { engine.current?.stop(); setPlaying(false); }}>Stop</button>}
         </div>
       </footer>
     </main>

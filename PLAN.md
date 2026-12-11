@@ -294,15 +294,15 @@ Each phase ends pushed, deployed and usable.
 - [ ] Fill toggle (Euclidean counter-rhythm)
 
 ### Phase 4 — Record the beat
-- [ ] **Full take:** groove-only intro (4 bars, filter opening) → crowd section →
+- [x] **Full take:** groove-only intro (4 bars, filter opening) → crowd section →
       closing (4 bars, elements drop out, reverb tail)
-- [ ] **1-minute loop:** bar-aligned so it loops seamlessly
-- [ ] Save to `takes`, download/share link on the Stage
+- [x] **1-minute loop:** bar-aligned so it loops seamlessly
+- [x] Save to `takes`, download/share link on the Stage
 
 ### Phase 5 — Voice notes
-- [ ] Hold-to-record and file upload on the phone
+- [x] Hold-to-record and file upload on the phone
 - [x] `voice.ts`: trim, normalise, YIN, classify, with unit tests on fixture audio
-- [ ] Stage sampler: per-bar auto-tune ratio, shimmer, percussive routing
+- [x] Stage sampler: per-bar auto-tune ratio, shimmer, percussive routing
 - [ ] Host toggle to disable voice notes
 
 ### Phase 6 — Stretch

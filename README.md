@@ -28,10 +28,12 @@ The result is background music that the people in the room are making together.
 1. The host opens a **Stage** on a laptop plugged into the speakers. A plain beat starts, with no tune of its own:
    the melody comes from the room.
 2. Guests scan the **QR code**. No account, no app to install, any phone.
-3. Each guest gets **10 dots**. The 11th replaces their oldest, so nobody takes over.
-4. The host picks a genre and can add dots too. Everything else is automatic: a built-in
+3. Guests can also **record two seconds of their voice**. It is tuned to the music and placed
+   like any other dot.
+4. Each guest gets **10 dots**. The 11th replaces their oldest, so nobody takes over.
+5. The host picks a genre and can add dots too. Everything else is automatic: a built-in
    conductor moves through grooves, lifts, double-time bursts and breakdowns.
-5. The host **records** it: a full take with an intro and closing, or a one-minute loop.
+6. The host **records** it: a full take with an intro and closing, or a one-minute loop.
 
 Only the Stage makes sound. Phones are controllers, because 70 phone speakers slightly out of
 time would be the exact chaos this app is meant to remove.
@@ -44,12 +46,12 @@ time would be the exact chaos this app is meant to remove.
 | Clashing notes | No two pitches in the field may form a minor second or minor ninth, the two harshest intervals. A unit test checks this for every genre and chord. |
 | Bad timing | Taps are pulled onto the beat, keeping a trace of each person's timing so it still feels human. |
 | Mud | Four layers (bass, chords, melody, sparkle) each keep their own frequency range. |
-| Too many notes at once | At most 9 voices per step: 1 bass, 3 chord, 3 melody, 2 sparkle. |
+| Too many notes at once | At most 8 notes at once per step: 1 bass, 2 chord (3 when there is room), 3 melody, 2 sparkle. |
 | Non-stop notes | Each layer has a budget of hits per bar, spread out with a Euclidean rhythm. |
 | Someone never being heard | When a layer is full, dots take turns from one loop to the next. A unit test checks that every dot gets played. |
 | Getting too loud | Each voice is scaled by `1/√n`, then the mix goes through a compressor and limiter. |
 | It gets repetitive | A conductor changes the section every 8 bars and varies the drums every bar. |
-| Off-key voices *(next up)* | Voice notes are pitch-detected, flattened to a steady tone, then re-tuned to each chord. |
+| Off-key voices | Voice notes are pitch-detected, flattened to a steady tone, then re-tuned to each chord. |
 
 The code: [`field.ts`](src/audio/field.ts) (place to timing and height),
 [`harmony.ts`](src/audio/harmony.ts) (height to pitch), [`scheduler.ts`](src/audio/scheduler.ts)
