@@ -12,6 +12,7 @@ const MARKS = 12;
 import { vibeOf } from "@/audio/vibes";
 import { Field } from "@/board/Field";
 import { ClearVote, GenreVote, Tally } from "@/components/Ballot";
+import { Console } from "@/components/Console";
 import { Dancer } from "@/components/Dancer";
 import { CopyLink, InviteSheet, TigerQr } from "@/components/Invite";
 import { Takes } from "@/components/Takes";
@@ -81,6 +82,7 @@ export function Room() {
   const roomId = room?.id;
   const { add } = my;
   const put = useCallback((x: number, y: number, clip?: string) => { if (roomId) void add(roomId, limit, x, y, clip); }, [add, roomId, limit]);
+  const drawn = useCallback((x: number, y: number) => { if (roomId) void add(roomId, limit, x, y, undefined, true); }, [add, roomId, limit]);
   const ahead = useCallback(() => Math.min(0.95, Math.max(0.05, ((beam() ?? Math.random()) + 0.15) % 1)), [beam]);
   const voice = useVoiceNote(roomId, me?.id, (clip, melodic) => put(ahead(), melodic ? 0.34 + Math.random() * 0.16 : 0.14, clip));
   const samples = useSamples(roomId, me?.id, useCallback((clip, at) => put(at?.x ?? ahead(), at?.y ?? 0.34 + Math.random() * 0.16, clip), [put, ahead]));
@@ -90,6 +92,17 @@ export function Room() {
   const [inviting, setInviting] = useState(false);
   const closeInvite = useCallback(() => setInviting(false), []);
   const [more, setMore] = useState(false);
+  const [showConsole, setShowConsole] = useState(false);
+  // The ` key opens and closes the console, except while typing.
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.code !== "Backquote" || e.metaKey || e.ctrlKey || e.altKey) return;
+      if ((e.target as HTMLElement | null)?.closest("input, textarea, [contenteditable]")) return;
+      setShowConsole((on) => !on);
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, []);
   // A finished recording is worth showing. On a computer it appears in the side panel.
   const takes = listen.saved.length;
   const [seenTakes, setSeenTakes] = useState(0);
@@ -117,7 +130,7 @@ export function Room() {
   const status = take ? <span className="font-semibold text-live">{PHASES[take.phase]}{take.phase !== "saving" && take.phase !== "waiting" && `, bar ${take.bar + 1} of ${take.bars}`}</span>
     : !online ? <span className="text-live">Reconnecting. The music keeps playing.</span>
       : voice.note || samples.note || (samples.busy && `Adding ${samples.busy}`) || listen.problem || my.note
-        || (mine.length === 0 ? "Tap anywhere. Left to right is time, low to high is pitch."
+        || (mine.length === 0 ? "Tap anywhere, or drag to draw a melody. Left to right is time, low to high is pitch."
           : `${mine.length} of ${limit} dots. Drag yours to move them, tap one to remove it.`);
 
   const voiceButton = (
@@ -167,8 +180,8 @@ export function Room() {
           if (e.dataTransfer.files.length) void samples.addFiles([...e.dataTransfer.files], { x: (e.clientX - box.left) / box.width, y: (e.clientY - box.top) / box.height });
         }}>
         <Field className="absolute inset-0 size-full" dots={shown} mine={mine} beam={beam} hits={listen.on ? listen.hits : undefined} energy={listen.energy}
-          cursors={readCursors} onCursor={point} onTap={put} onTapDot={my.remove} onMove={my.move}
-          label={`Open field with ${placed} dots. You have ${mine.length} of ${limit}. Tap anywhere to add one.`} />
+          cursors={readCursors} onCursor={point} onTap={put} onDraw={drawn} onTapDot={my.remove} onMove={my.move}
+          label={`Open field with ${placed} dots. You have ${mine.length} of ${limit}. Tap anywhere to add one, or drag to draw a line of them.`} />
         {dropping && <p className="pointer-events-none absolute inset-3 grid place-items-center rounded-3xl border-2 border-dashed border-cream bg-ink/70 text-xl font-bold">Drop your sound here</p>}
         <button onClick={listen.toggleMute} aria-pressed={listen.muted} aria-label={listen.muted ? "Turn sound on" : "Mute"}
           className="absolute right-3 top-3 grid size-12 cursor-pointer place-items-center rounded-full border border-line bg-ink/70 text-cream">
@@ -177,6 +190,7 @@ export function Room() {
             {listen.muted ? <path d="m16 9.5 5 5m0-5-5 5" /> : <path d="M15.5 9a4.2 4.2 0 0 1 0 6M18.5 6.5a7.8 7.8 0 0 1 0 11" />}
           </svg>
         </button>
+        {showConsole && !more && <Console onClose={() => setShowConsole(false)} />}
         {more && (
           <section role="dialog" aria-label="More" className="absolute inset-x-3 bottom-3 z-10 max-h-[calc(100%-1.5rem)] overflow-y-auto rounded-3xl border border-line bg-ink/95 p-4 md:hidden">
             <div className="grid grid-cols-1 gap-2">
@@ -184,6 +198,7 @@ export function Room() {
               {!take && takeButtons}
               {fileButton}
               {clearButton}
+              <button className="btn font-mono" onClick={() => { setShowConsole(!showConsole); setMore(false); }}>{showConsole ? "Hide" : "Show"} the Supabase console</button>
               <button className="btn btn-main" onClick={() => setMore(false)}>Close</button>
             </div>
           </section>
@@ -202,7 +217,8 @@ export function Room() {
       <footer className="flex flex-col gap-3 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:col-span-2 md:px-6 md:max-xl:[&_.btn]:px-3 md:max-xl:[&_.btn]:text-sm">
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
           <div className="w-full min-w-0 md:w-auto"><GenreVote poll={state} playing={state.song.vibe} onVote={(id) => void cast(id)} /></div>
-          <div className="flex w-full items-center gap-1.5 md:hidden lg:flex lg:w-40" aria-hidden>
+          <div className="flex w-full items-center gap-1.5 md:hidden lg:flex lg:w-60" role="meter" aria-valuemin={0} aria-valuemax={limit} aria-valuenow={mine.length} aria-label="Your dots">
+            <span className="mr-1.5 text-xs whitespace-nowrap text-muted">Your dots <strong className="text-cream tabular-nums">{mine.length}/{limit}</strong></span>
             {limit <= MARKS ? Array.from({ length: Math.max(limit, mine.length) }, (_, i) => (
               <span key={i} className={`h-2 flex-1 rounded-full ${i < mine.length ? "bg-cream" : "bg-line"}`} />
             )) : (
@@ -213,7 +229,10 @@ export function Room() {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <p className="hidden items-center gap-2 font-bold whitespace-nowrap md:flex"><span className="size-4 rounded-full" style={{ background: color }} />Player {me.number}</p>
+          <p className="hidden items-center gap-2 font-bold whitespace-nowrap md:flex"><span className="size-4 rounded-full" style={{ background: color }} />Player {me.number}
+            <button onClick={() => setShowConsole(!showConsole)} aria-pressed={showConsole} title="Supabase console (`)"
+              className={`ml-1 cursor-pointer rounded-md border px-1.5 font-mono text-xs leading-5 ${showConsole ? "border-cream bg-cream text-ink" : "border-line text-muted hover:text-cream"}`}>&gt;_</button>
+          </p>
           <p className="min-h-10 w-full text-sm text-muted md:min-h-0 md:w-auto md:min-w-48 md:flex-1" role="status">{status}</p>
           <div className="flex w-full flex-wrap gap-2 xl:w-auto">
             {take ? (

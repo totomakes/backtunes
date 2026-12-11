@@ -26,13 +26,14 @@ export function useMyDots(announce: () => void) {
   const touched = useRef(new Map<string, number>());
   const warned = useRef({ id: "", at: 0 });
 
-  const add = useCallback(async (roomId: string, limit: number, x: number, y: number, clipId?: string) => {
-    if (!clipId && Date.now() - lastTap.current < TAP_GAP_MS) return;
+  /** `trail` is a dot laid by dragging: those come fast on purpose. */
+  const add = useCallback(async (roomId: string, limit: number, x: number, y: number, clipId?: string, trail = false) => {
+    if (!clipId && !trail && Date.now() - lastTap.current < TAP_GAP_MS) return;
     lastTap.current = Date.now();
     const dot: Dot = { id: crypto.randomUUID(), userId: "me", x, y, clipId };
     touched.current.set(dot.id, Date.now());
     setMine((m) => {
-      setNote(clipId ? "Your sound is in. Drag it anywhere." : m.length >= limit ? "Your oldest dot moved here." : "");
+      setNote(clipId ? "Your sound is in. Drag it anywhere." : m.length >= limit ? (trail ? `That is all ${limit} of your dots, so the start of your line made way.` : "Your oldest dot moved here.") : "");
       return [...m, dot].slice(-limit);
     });
     const { error } = await db().from("dots").insert({ id: dot.id, room_id: roomId, x, y, clip_id: clipId ?? null });

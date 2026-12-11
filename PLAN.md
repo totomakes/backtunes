@@ -421,6 +421,15 @@ time is short.
   change were promised to stay private, so others still hear those as plain notes.
 - **Anyone can record** a 1-minute loop. The full take was dropped from the screen; the engine can still make one. It stays on their device; nothing is uploaded.
 
+- **Draw a melody.** Dragging across empty canvas lays a trail of dots, evenly spaced along the stroke (up to 32 per
+  stroke, and never more than your share). A short tap still adds one dot; dragging your own dot still moves it.
+  Announcements to the room are grouped every 400 ms, so a stroke sends one message, not one per dot.
+- **Supabase console.** The `>_` button next to "Player N" (or the backtick key, or "More" on phones) opens a live log
+  of this device's requests: RPCs, table writes, storage, sign-in and realtime messages, with timing and size, plus
+  what changed in the room. Other people's requests cannot be shown without a secret key, so their actions appear as
+  room changes. No headers, tokens or query strings are kept. Response sizes are measured only while it is open.
+- **Dots meter labelled.** The bar under the vote row now reads "Your dots N/limit".
+
 ## 11. Known limits
 
 - Not tested with 70 real connections. Supabase Free allows 200 connections and 100 live messages per

@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { songAt, type Song } from "@/audio/song";
 import type { Dot } from "@/audio/types";
+import { vibeOf } from "@/audio/vibes";
+import { annotate, lastLine, log } from "./console";
 import { CURSOR_MS, LIVE_CURSORS, cursorPace, pack, unpack, type Cursor, type PackedCursor } from "./cursors";
 import { explain, joinRoom, unpackDot, type Room, type RoomState } from "./room";
 import { db, ensureUser } from "./supabase";
@@ -12,6 +14,24 @@ import { db, ensureUser } from "./supabase";
 const paceFor = (people: number) => Math.max(4000, people * 120);
 /** Up to this many people, a change is also announced, so it shows everywhere at once. */
 const SMALL_ROOM = 12;
+/** Announcements closer together than this go out as one, so drawing a trail sends one message. */
+const ANNOUNCE_MS = 400;
+
+const choiceName = (c: string) => (c === "clear" ? "Clear all" : vibeOf(c).name);
+
+/** What changed in the room between two readings, in words, for the console. */
+function changes(was: RoomState | null, now: RoomState): string[] {
+  if (!was) return [`joined: ${now.people} here, ${now.dots?.length ?? 0} dots, ${vibeOf(now.song.vibe).name}`];
+  const out: string[] = [];
+  if (now.people !== was.people) out.push(`${now.people} here (was ${was.people})`);
+  if (now.song.vibe !== was.song.vibe) out.push(`the room chose ${vibeOf(now.song.vibe).name}`);
+  if (now.cleared !== was.cleared) out.push("the canvas was cleared by vote");
+  for (const c of new Set([...Object.keys(was.votes), ...Object.keys(now.votes)])) {
+    const a = was.votes[c] ?? 0, b = now.votes[c] ?? 0;
+    if (a !== b && now.song.vibe === was.song.vibe) out.push(`${choiceName(c)}: ${b} of ${now.need} votes`);
+  }
+  return out;
+}
 
 /**
  * The room, shared by equals. Every device reads it from the database every few seconds. Cursors and
@@ -42,7 +62,20 @@ export function useRoom(onDots: (mine: Dot[]) => void) {
   /** Where the song is, in 16ths, or null before the first reading. */
   const songTick = useCallback(() => (song.current ? songAt(song.current, now()) : null), [now]);
 
-  const take = useCallback((s: RoomState, asked: number) => {
+  const last = useRef<RoomState | null>(null);
+  const dotCount = useRef<number | null>(null);
+  const take = useCallback((s: RoomState, asked: number, via = "room_state") => {
+    // For the console: what this answer carried, and what changed since the last one.
+    const line = lastLine(via);
+    if (line) annotate(line, `${s.dots ? `${s.dots.length} dots sent` : "dots unchanged"}, ${s.people} here`);
+    for (const text of changes(last.current, s)) log({ kind: "room", dir: "", text });
+    if (s.dots && dotCount.current !== null && s.dots.length !== dotCount.current) {
+      const d = s.dots.length - dotCount.current;
+      log({ kind: "room", dir: "", text: `${d > 0 ? "+" : "−"}${Math.abs(d)} ${Math.abs(d) === 1 ? "dot" : "dots"}, ${s.dots.length} on the canvas` });
+    }
+    if (s.dots) dotCount.current = s.dots.length;
+    last.current = s;
+
     const trip = Date.now() - asked;
     // The quickest answer gives the best reading of the clock. Older readings slowly lose their weight.
     if (trip < clock.current.trip * 1.1) clock.current = { offset: s.now - (asked + trip / 2), trip };
@@ -97,12 +130,17 @@ export function useRoom(onDots: (mine: Dot[]) => void) {
         .on("broadcast", { event: "at" }, ({ payload }) => {
           const c = unpack(payload.c as PackedCursor, Date.now());
           if (c.n !== joined.number) cursors.current.set(c.n, c);
+          log({ kind: "realtime", dir: "←", text: `cursor of player ${c.n}`, merge: true });
         })
         .on("broadcast", { event: "look" }, () => {
+          log({ kind: "realtime", dir: "←", text: "someone changed something", merge: true });
           // Several changes close together are read once.
           soon ??= setTimeout(() => { soon = undefined; if (!off) void look(); }, 150);
         })
-        .subscribe((s) => { channel.current = s === "SUBSCRIBED" ? ch : null; });
+        .subscribe((s) => {
+          channel.current = s === "SUBSCRIBED" ? ch : null;
+          log({ kind: "realtime", dir: "", text: `peers channel ${s.toLowerCase().replace("_", " ")}`, ok: s === "SUBSCRIBED" || s === "CLOSED" });
+        });
       await look();
     })().catch((e) => !off && setError(explain(e)));
     const back = () => { if (!document.hidden) lookNow.current(); };
@@ -120,9 +158,18 @@ export function useRoom(onDots: (mine: Dot[]) => void) {
   }, [take]);
 
   /** Call after changing something, so the others see it without waiting. */
+  const announcing = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const announce = useCallback(() => {
-    if (people.current <= SMALL_ROOM) void channel.current?.send({ type: "broadcast", event: "look", payload: {} });
+    if (people.current > SMALL_ROOM || announcing.current) return;
+    announcing.current = setTimeout(() => {
+      announcing.current = undefined;
+      const ch = channel.current;
+      if (!ch) return;
+      void ch.send({ type: "broadcast", event: "look", payload: {} });
+      log({ kind: "realtime", dir: "→", text: "tell the room something changed", merge: true });
+    }, ANNOUNCE_MS);
   }, []);
+  useEffect(() => () => clearTimeout(announcing.current), []);
 
   /** For a genre or "clear". Voting again takes it back. Returns the room after the vote, or null. */
   const vote = useCallback(async (choice: string): Promise<RoomState | null> => {
@@ -130,7 +177,7 @@ export function useRoom(onDots: (mine: Dot[]) => void) {
     const asked = Date.now();
     const { data, error } = await db().rpc("vote", { room: room.id, choice });
     if (error) return null;
-    take(data as RoomState, asked);
+    take(data as RoomState, asked, "vote");
     announce();
     return data as RoomState;
   }, [room, take, announce]);
@@ -145,6 +192,7 @@ export function useRoom(onDots: (mine: Dot[]) => void) {
     p.timer = setTimeout(() => {
       p.last = Date.now();
       void channel.current?.send({ type: "broadcast", event: "at", payload: { c: pack({ n: number, x, y, at: 0 }) } });
+      if (channel.current) log({ kind: "realtime", dir: "→", text: "my cursor", merge: true });
     }, Math.max(0, p.last + cursorPace(people.current) - Date.now()));
   }, [number]);
   useEffect(() => { const p = pointer.current; return () => clearTimeout(p.timer); }, []);

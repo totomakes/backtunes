@@ -30,7 +30,7 @@ There is one room, and everyone in it is equal. There is no host. The home page 
 
 1. Guests scan the **QR code** or open the link. No account, no app to install, any phone or computer. The music plays
    at once, or after one tap if the browser asks for it, with a mute button for each person.
-2. A plain beat is always going, with no tune of its own: the melody comes from the room. Tap anywhere to add a dot.
+2. A plain beat is always going, with no tune of its own: the melody comes from the room. Tap anywhere to add a dot, or drag across empty space to draw a melody: a line of dots follows your finger or mouse.
 3. Anyone can **record two seconds of their voice** or **add a sound file**. It is tuned to the music, lands on the
    field by itself, and everyone hears it. Your own dots can be dragged anywhere, and their height picks the note.
 4. The room holds **500 dots, split between the people in it**: alone you get all 500, three people get 166 each,

@@ -10,6 +10,8 @@ const CREAM = "244,236,219";
 const TURN = Math.PI * 2;
 /** How long a removed dot takes to disappear. */
 const FADE_MS = 1500;
+/** Most dots one stroke can lay. */
+const TRAIL_MAX = 32;
 /** Colour by height, blended so the zones melt into each other. `up` is 0 at the bottom. */
 const STOPS: [number, number[]][] = [[0, [92, 141, 255]], [0.14, [92, 141, 255]], [0.33, [53, 199, 159]], [0.61, [255, 127, 80]], [0.9, [255, 216, 100]], [1.01, [255, 226, 140]]];
 const colorAt = (up: number) => {
@@ -40,6 +42,8 @@ export interface FieldProps {
   onCursor?: (x: number, y: number) => void;
   onTap?: (x: number, y: number) => void;
   onTapDot?: (dot: Dot) => void;
+  /** Dragging across empty space lays a trail of dots, one per call, so a stroke becomes a melody. */
+  onDraw?: (x: number, y: number) => void;
   /** Dragging a dot. `done` is true when the finger lifts. */
   onMove?: (dot: Dot, x: number, y: number, done: boolean) => void;
   label: string;
@@ -263,7 +267,7 @@ export function Field(props: FieldProps) {
     return () => cancelAnimationFrame(frame);
   }, []);
 
-  const drag = useRef<{ dot: Dot | null; x: number; y: number; moving: boolean } | null>(null);
+  const drag = useRef<{ dot: Dot | null; x: number; y: number; moving: boolean; trail?: { x: number; y: number; n: number } } | null>(null);
   const at = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const box = e.currentTarget.getBoundingClientRect();
     const clamp = (v: number) => Math.min(1, Math.max(0, v));
@@ -285,16 +289,39 @@ export function Field(props: FieldProps) {
     if (!e.isPrimary) return;
     props.onCursor?.(at(e).x, at(e).y);
     const d = drag.current;
+    if (d && !d.dot && props.onDraw) return draw(e, d);
     if (!d?.dot) return;
     d.moving ||= Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6;
     if (d.moving) props.onMove?.(d.dot, at(e).x, at(e).y, false);
   };
+  // A trail starts where the finger went down, once it clearly moves. Then a dot every so often along
+  // the way: far enough apart to be separate notes, close enough to read as one line.
+  const draw = (e: React.PointerEvent<HTMLCanvasElement>, d: NonNullable<typeof drag.current>) => {
+    const { box } = at(e);
+    const spacing = Math.max(18, Math.min(box.width, box.height) * 0.055);
+    if (!d.trail) {
+      if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 10) return;
+      const start = { x: (d.x - box.left) / box.width, y: (d.y - box.top) / box.height };
+      d.trail = { x: d.x, y: d.y, n: 1 };
+      props.onDraw?.(Math.min(1, Math.max(0, start.x)), Math.min(1, Math.max(0, start.y)));
+    }
+    const t = d.trail;
+    // Fast strokes skip ahead in several steps, so the spacing stays even.
+    while (t.n < TRAIL_MAX && Math.hypot(e.clientX - t.x, e.clientY - t.y) >= spacing) {
+      const k = spacing / Math.hypot(e.clientX - t.x, e.clientY - t.y);
+      t.x += (e.clientX - t.x) * k;
+      t.y += (e.clientY - t.y) * k;
+      t.n++;
+      props.onDraw?.(Math.min(1, Math.max(0, (t.x - box.left) / box.width)), Math.min(1, Math.max(0, (t.y - box.top) / box.height)));
+    }
+  };
+
   const up = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const d = drag.current;
     if (!d || !e.isPrimary) return;
     drag.current = null;
     if (!d.dot) {
-      if (e.type === "pointerup") props.onTap?.(at(e).x, at(e).y);
+      if (e.type === "pointerup" && !d.trail) props.onTap?.(at(e).x, at(e).y);
     } else if (d.moving) props.onMove?.(d.dot, at(e).x, at(e).y, true);
     else if (e.type === "pointerup") props.onTapDot?.(d.dot);
   };
