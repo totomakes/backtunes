@@ -5,22 +5,32 @@ import type { Engine, Score } from "@/audio/engine";
 import type { Dot } from "@/audio/types";
 import type { Snapshot } from "./room";
 import { loadSound } from "./sound";
-import { db } from "./supabase";
+import { loadClip } from "./clips";
+
+type News = { data: Snapshot; at: number } | null;
 
 /** The Stage's position when a snapshot arrived, moved forward to now. */
-const scoreNow = (snap: Snapshot, at: number, tempo: number): Score | null =>
-  snap.k && { seed: snap.k[0], tick: snap.k[1] + (Date.now() - at) / 1000 / (15 / tempo), beat: !!snap.k[2] };
+const scoreNow = (news: News, tempo: number): Score | null =>
+  news?.data.k ? { seed: news.data.k[0], tick: news.data.k[1] + (Date.now() - news.at) / 1000 / (15 / tempo), beat: !!news.data.k[2] } : null;
+
+/** How long to wait for the Stage before this phone starts the music on its own. */
+const ALONE_MS = 3000;
 
 /**
  * Plays the room's music on this phone. It runs the same engine as the Stage on the same dots,
  * lined up with the Stage's position, so nothing has to be streamed.
+ *
+ * It always plays, unless this person mutes it: without a Stage the phone plays the room's dots on
+ * its own, and falls in step as soon as the Stage is heard from. `vibe` is undefined until joined.
  */
-export function useListen(snap: { data: Snapshot; at: number } | null, dots: Dot[]) {
+export function useListen(snap: News, dots: Dot[], vibe: string | undefined) {
   const engine = useRef<Engine | null>(null);
   const sound = useRef<Awaited<ReturnType<typeof loadSound>> | null>(null);
   const [ready, setReady] = useState(false);
   const [on, setOn] = useState(false);
   const [muted, setMuted] = useState(false);
+  /** The browser refused to start without a tap. */
+  const [blocked, setBlocked] = useState(false);
 
   // Loaded ahead of time: an iPhone only allows sound when nothing is awaited inside the tap.
   useEffect(() => {
@@ -28,8 +38,8 @@ export function useListen(snap: { data: Snapshot; at: number } | null, dots: Dot
     return () => engine.current?.stop();
   }, []);
 
-  const latest = useRef({ snap, dots });
-  useEffect(() => { latest.current = { snap, dots }; });
+  const latest = useRef({ snap, dots, vibe });
+  useEffect(() => { latest.current = { snap, dots, vibe }; });
 
   const held = useRef(false);
   const silent = useRef(false);
@@ -44,20 +54,25 @@ export function useListen(snap: { data: Snapshot; at: number } | null, dots: Dot
       engine.current = new Engine();
       // A call, the lock screen or another app can cut the sound. Not on: the next tap restores it.
       Tone.getContext().on("statechange", (state) => {
-        if (!held.current && !silent.current) setOn(state === "running");
+        if (held.current || silent.current) return;
+        setOn(state === "running");
+        setBlocked(state !== "running");
       });
     }
     const e = engine.current;
-    const { snap, dots } = latest.current;
-    if (snap) e.setGenre(snap.data.v);
+    const { snap, dots, vibe } = latest.current;
+    const genre = snap?.data.v ?? vibe;
+    if (genre) e.setGenre(genre);
     e.setDots(dots);
-    const score = snap && scoreNow(snap.data, snap.at, e.tempo);
-    // Nothing playing on the Stage yet: unlock the sound now and wait for it.
-    if (score) void e.start({ follow: score, record: false });
-    else void Tone.start();
+    void e.start({ follow: scoreNow(snap, e.tempo) ?? undefined, record: false });
     setOn(true);
-    // If the browser refused (some phones do after recording), wait for the next tap.
-    setTimeout(() => { if (Tone.getContext().state !== "running") setOn(false); }, 800);
+    setBlocked(false);
+    // If the browser refused (it wants a tap first, and some phones do after recording), ask for one.
+    setTimeout(() => {
+      if (held.current || Tone.getContext().state === "running") return;
+      setOn(false);
+      setBlocked(true);
+    }, 800);
   }, []);
 
   /** Silent while the microphone is open. */
@@ -71,7 +86,21 @@ export function useListen(snap: { data: Snapshot; at: number } | null, dots: Dot
     if (!muted && engine.current) turnOn();
   }, [muted, turnOn]);
 
-  // Browsers only allow sound after a tap, so the first tap anywhere turns it on.
+  // Start by itself on joining, once the Stage is heard from or is clearly not there.
+  const joined = !!vibe;
+  const heard = !!snap;
+  const tried = useRef(false);
+  useEffect(() => {
+    if (!ready || !joined || tried.current) return;
+    const t = setTimeout(() => {
+      if (tried.current || engine.current || silent.current) return;
+      tried.current = true;
+      turnOn();
+    }, heard ? 0 : ALONE_MS);
+    return () => clearTimeout(t);
+  }, [ready, joined, heard, turnOn]);
+
+  // Arriving from a QR code the browser refuses that, so the first tap anywhere turns it on.
   useEffect(() => {
     if (!ready || on || muted) return;
     const tap = (e: Event) => {
@@ -114,9 +143,9 @@ export function useListen(snap: { data: Snapshot; at: number } | null, dots: Dot
     const e = engine.current;
     if (!on || !e || !snap) return;
     e.setGenre(snap.data.v);
-    const score = scoreNow(snap.data, snap.at, e.tempo);
-    if (!score) e.stop();
-    else if (e.playing) e.keepUp(score);
+    const score = scoreNow(snap, e.tempo);
+    if (!score) return;
+    if (e.playing) e.keepUp(score);
     else void e.start({ follow: score, record: false });
   }, [snap, on]);
 
@@ -127,12 +156,13 @@ export function useListen(snap: { data: Snapshot; at: number } | null, dots: Dot
       const e = engine.current;
       if (!clipId || !e || e.hasClip(clipId)) continue;
       (async () => {
-        const { data: clip } = await db().from("clips").select("storage_path").eq("id", clipId).single();
-        const { data: file } = clip ? await db().storage.from("voice-clips").download(clip.storage_path) : { data: null };
-        if (clip && file) e.addClip(clipId, await file.arrayBuffer());
+        const clip = await loadClip(clipId);
+        if (clip) e.addClip(clipId, clip.data, clip.sample);
       })().catch(() => {});
     }
   }, [dots, on]);
 
-  return { muted, toggleMute, hold, release };
+  /** Where the song is on this device, or null while it is silent. */
+  const position = useCallback(() => engine.current?.position() ?? null, []);
+  return { muted, toggleMute, hold, release, position, needsTap: blocked && !on && !muted };
 }

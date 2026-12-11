@@ -26,7 +26,7 @@ export function useMyDots(roomId: string | undefined, userId: string | undefined
     lastTap.current = Date.now();
     const dot: Dot = { id: crypto.randomUUID(), userId, x, y, clipId };
     setMine((m) => {
-      setNote(clipId ? "Your voice is in. Drag it anywhere." : m.length >= limit ? "Your oldest dot moved here." : "");
+      setNote(clipId ? "Your sound is in. Drag it anywhere." : m.length >= limit ? "Your oldest dot moved here." : "");
       return [...m, dot].slice(-limit);
     });
     const { error } = await db().from("dots").insert({ id: dot.id, room_id: roomId, x, y, clip_id: clipId ?? null });
@@ -37,10 +37,10 @@ export function useMyDots(roomId: string | undefined, userId: string | undefined
   }, [roomId, userId, limit]);
 
   const remove = useCallback(async (dot: Dot) => {
-    // A voice note is work to redo, so one stray tap must not delete it.
+    // A recording is work to redo, so one stray tap must not delete it.
     if (dot.clipId && !(warned.current.id === dot.id && Date.now() - warned.current.at < 4000)) {
       warned.current = { id: dot.id, at: Date.now() };
-      setNote("That is your voice. Drag it to move it, or tap it again to remove it.");
+      setNote("That is your sound. Drag it to move it, or tap it again to remove it.");
       return;
     }
     setNote("");

@@ -4,7 +4,7 @@ import { planLoop, type Voice } from "./scheduler";
 import { STEPS_PER_BAR, type Dot, type Lane, type Seat } from "./types";
 import { seat } from "./field";
 import { vibeOf, type Vibe } from "./vibes";
-import { VOICED_SHARE, VOICE_RATE, analyseVoice, decodeWav, harmonyFor, singAt, voiceNote, type Voice as Singer } from "./voice";
+import { MAX_SAMPLE_SECONDS, RING_NOISE, RING_PITCHED, SAMPLE_RATE, VOICED_SHARE, VOICE_RATE, analyseVoice, decodeWav, harmonyFor, ringAt, singAt, voiceNote, type Voice as Singer } from "./voice";
 import { SECTION_BARS, drumsAt, sectionAt, type Section } from "./conductor";
 import { Tape } from "./tape";
 import { Drumkit, KITS, KIT_LEVEL, playNote, type Patch } from "./patches";
@@ -26,6 +26,8 @@ export interface Score {
 interface Clip {
   singer: Singer;
   melodic: boolean;
+  /** An added sound. It may ring longer than a voice note. */
+  sample: boolean;
   /** The clip sung on each note it has needed so far. Key 0 is the untouched recording. */
   takes: Map<number, Tone.ToneAudioBuffer>;
 }
@@ -58,6 +60,8 @@ const LEVEL = 1.25;
 
 /** A faint triangle tone under sung notes, gluing the voice to the chord. */
 const SHIMMER: Patch = { oscs: [{ type: "triangle", ratio: 1 }], peak: 0.11, attack: 0.02, length: 0.6 };
+/** Claps and noise have no pitch of their own. They ring on the chord, around this one. */
+const NO_PITCH_HZ = 220;
 /** Longest a voice note rings, so a crowd of them stays clear. */
 const CLIP_SECONDS = 1.8;
 
@@ -118,9 +122,8 @@ export class Engine {
   private lanes: Record<Lane, Tone.Gain> = {
     bass: new Tone.Gain(1), pad: new Tone.Gain(1), lead: new Tone.Gain(1), sparkle: new Tone.Gain(1),
   };
-  /** Sung notes lose their rumble, claps and "tss" keep only their snap. */
+  /** Clips lose their rumble. */
   private sung = new Tone.Filter({ frequency: 180, type: "highpass" });
-  private snap = new Tone.Filter({ frequency: 1400, type: "highpass" });
 
   private tape: Tape | null = null;
   private take: { kind: "full" | "loop"; start: number; crowdBars: number; startTime: number; finish: boolean } | null = null;
@@ -147,7 +150,6 @@ export class Engine {
     this.crowd.chain(this.duck, this.master);
     for (const lane of Object.values(this.lanes)) lane.connect(this.crowd);
     this.sung.connect(this.lanes.lead);
-    this.snap.connect(this.lanes.sparkle);
     // The bass never touches an effect, so the low end stays tight.
     this.lanes.pad.connect(this.toReverb);
     for (const lane of [this.lanes.lead, this.lanes.sparkle]) lane.fan(this.toReverb, this.toDelay);
@@ -280,18 +282,26 @@ export class Engine {
     this.dirty = true;
   }
 
-  addClip(id: string, data: ArrayBuffer) {
-    const singer = analyseVoice(decodeWav(data));
-    this.clips.set(id, { singer, melodic: singer.hz > 0 && singer.voiced >= VOICED_SHARE, takes: new Map() });
+  addClip(id: string, data: ArrayBuffer, sample = false) {
+    const samples = decodeWav(data);
+    const singer = analyseVoice(samples, sample ? SAMPLE_RATE : VOICE_RATE);
+    this.clips.set(id, { singer, sample, melodic: singer.hz > 0 && singer.voiced >= VOICED_SHARE, takes: new Map() });
+  }
+
+  /** Turns this device down while its microphone is open. A take being recorded is not affected. */
+  hush(on: boolean) {
+    this.ctx.destination.volume.rampTo(on ? -20 : 0, on ? 0.05 : 0.3);
   }
 
   /** The clip sung on a note, made once and kept. */
   private sungOn(clip: Clip, midi: number): Tone.ToneAudioBuffer {
     let take = clip.takes.get(midi);
     if (!take) {
-      const { singer } = clip;
-      const data = midi ? singAt(singer, midiToHz(midi)) : singer.samples;
-      const buffer = this.ctx.createBuffer(1, data.length, VOICE_RATE);
+      const { singer, sample, melodic } = clip;
+      const hz = midiToHz(midi);
+      let data = melodic ? singAt(singer, hz) : ringAt(singer.samples, singer.rate, hz, RING_NOISE);
+      if (melodic && sample) data = ringAt(data, singer.rate, hz, RING_PITCHED);
+      const buffer = this.ctx.createBuffer(1, data.length, singer.rate);
       buffer.getChannelData(0).set(data);
       take = new Tone.ToneAudioBuffer(buffer);
       clip.takes.set(midi, take);
@@ -300,8 +310,7 @@ export class Engine {
   }
 
   private noteFor(clip: Clip, up: number, bar: number) {
-    if (!clip.melodic) return 0;
-    return voiceNote(melodyPool(this.vibe.chords[bar % 4], this.vibe.scale), clip.singer.hz, up);
+    return voiceNote(melodyPool(this.vibe.chords[bar % 4], this.vibe.scale), clip.singer.hz || NO_PITCH_HZ, up);
   }
 
   hasClip(id: string) {
@@ -565,9 +574,8 @@ export class Engine {
       if (clip) {
         const up = 1 - (v.dots.find((d) => d.clipId === v.clipId)?.y ?? 0.5);
         const choir = this.choirFor(clip, up, bar);
-        const [midi] = choir;
         this.playClip(clip, choir, up, gain, time);
-        if (midi) playNote(this.ctx, this.toReverb, SHIMMER, midiToHz(midi), gain, time);
+        playNote(this.ctx, this.toReverb, SHIMMER, midiToHz(choir[0]), gain, time);
       } else {
         playNote(this.ctx, this.lanes[v.lane], kit[v.lane], hz, gain * KIT_LEVEL[this.vibe.kit], time, v.brightness);
       }
@@ -575,23 +583,24 @@ export class Engine {
     }
   }
 
-  /** The note a voice sings in this bar, followed by its two harmony notes. 0 = untuned. */
+  /** The note a clip plays in this bar, followed by its two harmony notes. */
   private choirFor(clip: Clip, up: number, bar: number): number[] {
     const midi = this.noteFor(clip, up, bar);
-    if (!midi) return [0];
     return [midi, ...harmonyFor(melodyPool(this.vibe.chords[bar % 4], this.vibe.scale), midi)];
   }
 
   private playClip(clip: Clip, choir: number[], up: number, gain: number, time: number) {
     this.ringing = this.ringing.filter((r) => r.until > time);
+    // A sound longer than one lap finishes before it starts again.
+    if (clip.sample && this.ringing.some((r) => r.clip === clip)) return;
     while (this.ringing.length >= MAX_CLIPS) this.ringing.shift()!.parts.forEach((p) => p.source.stop(time + 0.06));
     let seconds = 0;
     const parts = choir.map((midi, i) => {
       const buffer = this.sungOn(clip, midi);
-      const length = Math.min(buffer.duration, CLIP_SECONDS);
+      const length = Math.min(buffer.duration, clip.sample ? MAX_SAMPLE_SECONDS : CLIP_SECONDS);
       seconds = Math.max(seconds, length);
       // The harmonies sit behind the lead voice and a hair late, as real singers would.
-      const amp = new Tone.Gain({ context: this.ctx, gain: gain * [0.6, 0.27, 0.2][i] }).connect(midi ? this.sung : this.snap);
+      const amp = new Tone.Gain({ context: this.ctx, gain: gain * [0.6, 0.27, 0.2][i] }).connect(this.sung);
       const source = new Tone.ToneBufferSource({ context: this.ctx, url: buffer, fadeIn: 0.005, fadeOut: 0.08 }).connect(amp);
       source.onended = () => { source.dispose(); amp.dispose(); };
       source.start(time + i * 0.014, 0, length);
@@ -603,7 +612,7 @@ export class Engine {
   /** Voices still sounding when the chord changes slide to their new notes. */
   private retuneRinging(bar: number, time: number) {
     for (const r of this.ringing) {
-      if (!r.parts[0].midi || r.until <= time) continue;
+      if (r.until <= time) continue;
       const choir = this.choirFor(r.clip, r.up, bar);
       r.parts.forEach(({ source, midi }, i) => {
         if (choir[i]) source.playbackRate.setTargetAtTime(2 ** ((choir[i] - midi) / 12), time, 0.02);

@@ -371,13 +371,23 @@ time is short.
   harmony notes behind it. The phone goes quiet while its microphone is open.
 - **One room at a time.** A room is open while its Stage page is open. Nobody can open a second
   one, and a Stage that goes silent for 90 seconds frees the spot.
-- **An open room always plays.** The Stage starts its sound by itself. If the browser wants a tap, or the
-  host mutes the screen, the song keeps its own clock, so phones go on playing. A Stage that lost the spot
+- **An open room always plays.** The Stage starts its sound by itself. The host has no stop or mute button.
+  If the browser wants a tap, the song keeps its own clock, so phones go on playing. A Stage that lost the spot
   while its laptop slept keeps asking for it, and plays again once the other room has closed.
 - **A room holds 500 dots.** Everyone gets up to 10, fewer past 50 people. At 500 the Stage removes the oldest,
   15 a second, until 50 are left: everyone's newest first. Dots placed meanwhile stay. Each new dot then replaces
   the longest-living of those 50, so everyone gets a turn, and the room grows again once they are all replaced.
   The rules live in the database (`full_room.sql`); `src/lib/fullRoom.ts` repeats them for the pretend crowd.
+- **Joining means hearing it.** A guest's music starts by itself, or after one tap where the browser insists. Only
+  they can mute it. Without a Stage, their device plays the room's dots on its own (`useListen.ts`).
+- **The host can add sounds:** record a voice, choose a file, or drop files on the canvas. The first 4 seconds
+  are kept (`useSamples.ts`, `clips.ts`).
+- **Every sound is tuned, also the noisy ones.** A clear pitch is re-sung on the chord like a voice. Anything else
+  goes through a resonator at the chord note (`ringAt` in `voice.ts`). Before this, claps and noise ignored their height.
+- **MyInstants opens in a new tab.** Their API needs a key and their terms forbid automated searches of the site, so
+  the host downloads the sound there and drops it in. With a key, results could show inside the app.
+- **Guests see the Stage's screen:** on a computer the side panel with the tiger and QR code, on a phone the tiger
+  in the header and an Invite button with the QR code and a share link (`Invite.tsx`).
 - **The home page shows the open room** with a join button.
 - **Live cursors.** Phones send theirs to the Stage only; it sends one merged list to everyone,
   paced to the plan's message limit (`NEXT_PUBLIC_REALTIME_BUDGET`).
@@ -399,7 +409,8 @@ time is short.
   second, and the app slows cursors and snapshots to fit. With about 70 people, cursors update every
   2-3 seconds.
 - Supabase pauses Free projects after about a week without use. Open the app before an event.
-- Guests hear their own voice note on their phone, but other people's only from the Stage.
+- Guests hear their own voice note on their phone. Other people's recordings, and the sounds the host adds, are
+  heard only from the Stage. On a phone those dots play as plain notes.
 - The host cannot remove a person. Clear empties the whole canvas.
 - Voice recordings stay stored until the host presses Clear.
 - Refreshing the Stage keeps the room and dots, but empties the list of recordings on screen.

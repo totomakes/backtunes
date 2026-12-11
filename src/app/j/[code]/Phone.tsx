@@ -1,11 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { unpackDots } from "@/audio/field";
+import { STARTERS } from "@/audio/scheduler";
 import { MAX_DOTS, type Dot } from "@/audio/types";
 import { vibeOf } from "@/audio/vibes";
 import { Field } from "@/board/Field";
+import { Dancer } from "@/components/Dancer";
+import { InviteSheet, ShareButton, TigerQr } from "@/components/Invite";
 import { unpack, useCursorSender, type Cursor, type PackedCursor } from "@/lib/cursors";
 import { explain, joinRoom, loadDots, playerColor, roomTopic, type Room, type Snapshot } from "@/lib/room";
 import { db, ensureUser } from "@/lib/supabase";
@@ -93,25 +96,39 @@ export function Phone({ code }: { code: string }) {
   }, [code, setMine, setNote, lastTap]);
 
   const otherPointers = useCallback(() => pointers.current, []);
-  const beam = useCallback(() => {
-    const c = clock.current;
-    return c ? (c.phase + (performance.now() - c.at) / c.lap) % 1 : null;
-  }, []);
-  // A new voice note lands just ahead of the beam, so it is heard almost at once. Sung notes go
-  // to the melody, claps and beatbox to the sparkle. From there it can be dragged anywhere.
-  const voice = useVoiceNote(room?.id, me?.id, (clip, melodic) => {
-    const ahead = ((beam() ?? Math.random()) + 0.15) % 1;
-    void add(Math.min(0.95, Math.max(0.05, ahead)), melodic ? 0.34 + Math.random() * 0.16 : 0.14, clip);
-  });
-
   // The crowd picture includes this person's dots at lower precision. Leave those out.
   const others = useMemo(() => {
     const own = [...mine, ...left.filter((p) => p.at > crowd.at - 3000)];
     return crowd.dots.filter((d) => d.userId || !own.some((m) => Math.abs(m.x - d.x) < 0.008 && Math.abs(m.y - d.y) < 0.008));
   }, [crowd, mine, left]);
 
-  const everyone = useMemo(() => [...others, ...mine], [others, mine]);
-  const listen = useListen(news, everyone);
+  // With no Stage around, the same four starter notes keep an empty room from being silent.
+  const alone = !news;
+  const everyone = useMemo(() => {
+    const all = [...others, ...mine];
+    return alone && all.length < STARTERS.length ? [...STARTERS, ...all] : all;
+  }, [others, mine, alone]);
+  const listen = useListen(news, everyone, room?.vibe);
+  const { position } = listen;
+  const beam = useCallback(() => {
+    const c = clock.current;
+    return c ? (c.phase + (performance.now() - c.at) / c.lap) % 1 : position()?.phase ?? null;
+  }, [position]);
+  // The tiger dances to what this device plays. While muted, it follows the Stage.
+  const tick = useCallback(() => {
+    const here = position();
+    if (here) return here.tick;
+    return news?.data.k ? news.data.k[1] + (Date.now() - news.at) / 1000 / (15 / vibeOf(news.data.v).bpm) : null;
+  }, [position, news]);
+  const [inviting, setInviting] = useState(false);
+  const closeInvite = useCallback(() => setInviting(false), []);
+  const origin = useSyncExternalStore(() => () => {}, () => location.origin, () => "");
+  // A new voice note lands just ahead of the beam, so it is heard almost at once. Sung notes go
+  // to the melody, claps and beatbox to the sparkle. From there it can be dragged anywhere.
+  const voice = useVoiceNote(room?.id, me?.id, (clip, melodic) => {
+    const ahead = ((beam() ?? Math.random()) + 0.15) % 1;
+    void add(Math.min(0.95, Math.max(0.05, ahead)), melodic ? 0.34 + Math.random() * 0.16 : 0.14, clip);
+  });
 
   if (error) {
     return (
@@ -126,14 +143,29 @@ export function Phone({ code }: { code: string }) {
   }
   if (!room || !me) return <main className="grid min-h-dvh place-content-center text-muted">Joining the room</main>;
 
+  const link = `${origin}/j/${room.code}`;
+  const color = playerColor(me.number);
+
   return (
-    <main className="mx-auto flex h-dvh max-w-2xl flex-col">
-      <header className="flex items-center gap-3 p-3">
-        <span className="size-4 shrink-0 rounded-full" style={{ background: playerColor(me.number) }} />
-        <h1 className="font-bold whitespace-nowrap">Player {me.number}</h1>
-        <p className="ml-auto min-w-0 truncate text-sm text-muted">{vibeOf(snap?.v ?? room.vibe).name}{snap && `, ${snap.n} here`}</p>
+    <main className="relative grid h-dvh grid-cols-1 grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden md:grid-cols-[minmax(0,1fr)_clamp(12rem,22vw,22rem)] md:grid-rows-[minmax(0,1fr)_auto]">
+      {listen.needsTap && (
+        // The tap itself turns the sound on (useListen hears every tap). This stops it from also placing a dot.
+        <button className="absolute inset-0 z-20 grid cursor-pointer place-items-center bg-ink/80">
+          <span className="btn btn-main pointer-events-none min-h-16 px-10 text-xl">Tap to join the music</span>
+        </button>
+      )}
+      {inviting && <InviteSheet link={link} tick={tick} onClose={closeInvite} />}
+      <header className="flex items-center gap-3 px-3 pt-2 md:hidden">
+        <span className="size-4 shrink-0 rounded-full" style={{ background: color }} />
+        <div className="min-w-0 py-2">
+          <h1 className="font-bold whitespace-nowrap">Player {me.number}</h1>
+          <p className="truncate text-sm text-muted">{vibeOf(snap?.v ?? room.vibe).name}{snap && `, ${snap.n} here`}</p>
+        </div>
+        {/* Stands on the edge of the field. */}
+        <Dancer tick={tick} className="ml-auto w-14 shrink-0 self-end" />
+        <button className="btn shrink-0 px-4" onClick={() => setInviting(true)}>Invite</button>
       </header>
-      <div className="relative min-h-0 flex-1">
+      <div className="relative min-h-0 min-w-0">
         <Field className="absolute inset-0 size-full" dots={others} mine={mine} beam={beam} cursors={otherPointers} onCursor={point} onTap={add} onTapDot={remove} onMove={move}
           label={`Open field. You have ${mine.length} of ${limit} dots. Tap anywhere to add one.`} />
         <button data-mute onClick={listen.toggleMute} aria-pressed={listen.muted} aria-label={listen.muted ? "Turn sound on" : "Mute"}
@@ -144,27 +176,36 @@ export function Phone({ code }: { code: string }) {
           </svg>
         </button>
       </div>
-      <footer className="p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-        <div className="flex items-center gap-1.5" aria-hidden>
+      {/* On a computer, the same side panel as the Stage. */}
+      <aside className="hidden min-h-0 flex-col justify-center-safe gap-4 overflow-y-auto p-6 md:flex">
+        <div className="shrink-0"><TigerQr link={link} tick={tick} /></div>
+        <div>
+          <p className="text-[clamp(1.5rem,2.6vw,2.5rem)] leading-tight font-extrabold text-balance">Scan to play</p>
+          <p className="mt-1 break-words text-muted">or share the link with anyone</p>
+          {snap && <p className="mt-1"><strong>{snap.n}</strong> {snap.n === 1 ? "person" : "people"} here</p>}
+        </div>
+        <ShareButton link={link} className="w-full shrink-0" />
+      </aside>
+      <footer className="p-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:col-span-2 md:flex md:items-center md:gap-6 md:px-6">
+        <p className="hidden shrink-0 items-center gap-3 font-bold md:flex"><span className="size-4 rounded-full" style={{ background: color }} />Player {me.number}<span className="font-normal text-muted">{vibeOf(snap?.v ?? room.vibe).name}</span></p>
+        <div className="flex items-center gap-1.5 md:w-48" aria-hidden>
           {Array.from({ length: Math.max(limit, mine.length) }, (_, i) => (
             <span key={i} className={`h-2 flex-1 rounded-full ${i < mine.length ? "bg-cream" : "bg-line"}`} />
           ))}
         </div>
-        <div className="mt-3 flex gap-2">
-          <button className={`btn flex-1 ${voice.state === "recording" ? "btn-live" : ""}`} disabled={voice.state === "working" || voice.state === "asking"}
-            onClick={voice.state === "recording" ? voice.stop : async () => {
-              // The phone must not record its own music.
-              listen.hold();
-              await voice.record();
-              listen.release();
-            }}>
-            {{ idle: "Record your voice", asking: "Tap Allow to use the microphone", recording: "Recording. Tap to stop", working: "Tuning your voice" }[voice.state]}
-          </button>
-        </div>
-        <p className="mt-3 min-h-10 text-sm text-muted" role="status">
+        <p className="mt-3 min-h-10 text-sm text-muted md:m-0 md:grid md:min-w-0 md:flex-1 md:content-center" role="status">
           {voice.note || note || (mine.length === 0 ? "Tap anywhere. Left to right is time, low to high is pitch. Stack dots for a chord."
             : `${mine.length} of ${limit} dots. Drag yours to move them, tap one to remove it.`)}
         </p>
+        <button className={`btn mt-2 w-full md:m-0 md:w-auto md:shrink-0 ${voice.state === "recording" ? "btn-live" : ""}`} disabled={voice.state === "working" || voice.state === "asking"}
+          onClick={voice.state === "recording" ? voice.stop : async () => {
+            // The phone must not record its own music.
+            listen.hold();
+            await voice.record();
+            listen.release();
+          }}>
+          {{ idle: "Record your voice", asking: "Tap Allow to use the microphone", recording: "Recording. Tap to stop", working: "Tuning your voice" }[voice.state]}
+        </button>
       </footer>
     </main>
   );

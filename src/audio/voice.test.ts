@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { VOICE_RATE, analyseVoice, decodeWav, encodeWav, harmonyFor, processVoice, singAt, trimAndNormalize, voiceNote, yin } from "./voice";
+import { MAX_SAMPLE_SECONDS, SAMPLE_RATE, VOICE_RATE, analyseVoice, decodeWav, encodeWav, harmonyFor, processSample, processVoice, ringAt, RING_NOISE, singAt, trimAndNormalize, voiceNote, yin } from "./voice";
 import { clashes, melodyPool } from "./harmony";
 import { VIBE_LIST } from "./vibes";
 
@@ -90,4 +90,39 @@ it("harmonises a voice with notes that never clash", () => {
       for (const lo of choir) for (const hi of choir) if (hi > lo) expect(clashes(lo, hi)).toBe(false);
     }
   }
+});
+
+describe("added sounds", () => {
+  const tone = (seconds: number) => Float32Array.from({ length: Math.round(seconds * SAMPLE_RATE) }, (_, i) => 0.2 * Math.sin((2 * Math.PI * 300 * i) / SAMPLE_RATE));
+
+  it("keeps the first four seconds and fits the upload limit", async () => {
+    const out = processSample(tone(9))!;
+    expect(out.length).toBe(MAX_SAMPLE_SECONDS * SAMPLE_RATE);
+    expect(encodeWav([out], SAMPLE_RATE).size).toBeLessThan(200_000);
+  });
+
+  it("finds the pitch of a sound and tunes it at the higher rate", () => {
+    const sound = analyseVoice(processSample(tone(1))!, SAMPLE_RATE);
+    expect(cents(sound.hz, 300)).toBeLessThan(10);
+    expect(cents(analyseVoice(singAt(sound, 392), SAMPLE_RATE).hz, 392)).toBeLessThan(15);
+  });
+
+  it.each([131, 220, 440])("turns plain noise into a %d Hz note", (hz) => {
+    let s = 42;
+    const hiss = Float32Array.from({ length: SAMPLE_RATE }, () => 0.3 * ((s = (s * 16807) % 2147483647) / 1073741823.5 - 1));
+    const before = analyseVoice(hiss, SAMPLE_RATE);
+    const out = ringAt(hiss, SAMPLE_RATE, hz, RING_NOISE);
+    const after = analyseVoice(out, SAMPLE_RATE);
+    expect(before.voiced).toBeLessThan(0.2);
+    expect(after.voiced).toBeGreaterThan(0.8);
+    expect(cents(after.hz, hz)).toBeLessThan(15);
+    expect(out.every((v) => Math.abs(v) <= 0.86)).toBe(true);
+  });
+
+  it("skips the silence before a sound, and refuses pure silence", () => {
+    const late = new Float32Array(SAMPLE_RATE * 2);
+    late.set(tone(0.5), SAMPLE_RATE);
+    expect(processSample(late)!.length / SAMPLE_RATE).toBeCloseTo(0.5, 1);
+    expect(processSample(new Float32Array(SAMPLE_RATE))).toBeNull();
+  });
 });

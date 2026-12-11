@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { MAX_VOICE_SECONDS, VOICE_RATE, encodeWav, processVoice } from "@/audio/voice";
-import { db } from "./supabase";
+import { MAX_VOICE_SECONDS, VOICE_RATE, processVoice } from "@/audio/voice";
+import { saveClip } from "./clips";
 
 type State = "idle" | "asking" | "recording" | "working";
 
@@ -98,15 +98,10 @@ export function useVoiceNote(roomId: string | undefined, userId: string | undefi
       const voice = processVoice(await resample(chunks, rate));
       if (!voice) {
         setState("idle");
-        setNote("That was too quiet. Hold the phone closer and try again.");
+        setNote("That was too quiet. Get closer to the microphone and try again.");
         return;
       }
-      const id = crypto.randomUUID();
-      const path = `${roomId}/${userId}/${id}.wav`;
-      const up = await db().storage.from("voice-clips").upload(path, encodeWav([voice.samples], VOICE_RATE), { contentType: "audio/wav" });
-      if (up.error) throw up.error;
-      const row = await db().from("clips").insert({ id, room_id: roomId, storage_path: path, hz: voice.melodic ? voice.hz : 0, melodic: voice.melodic });
-      if (row.error) throw row.error;
+      const id = await saveClip(roomId, userId, { ...voice, rate: VOICE_RATE });
       setState("idle");
       ready.current(id, voice.melodic);
     } catch {

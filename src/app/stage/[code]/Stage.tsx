@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import QRCode from "qrcode";
 import type { Engine, Score, TakeProgress, TakeResult } from "@/audio/engine";
 import { packDots } from "@/audio/field";
 import { STARTERS } from "@/audio/scheduler";
@@ -11,14 +10,19 @@ import { VIBE_LIST, vibeOf } from "@/audio/vibes";
 import { encodeWav } from "@/audio/voice";
 import { loadSound } from "@/lib/sound";
 import { Field } from "@/board/Field";
-import { Dancer } from "@/components/Dancer";
+import { AddSound } from "@/components/AddSound";
+import { TigerQr } from "@/components/Invite";
+import { Toast } from "@/components/Toast";
+import { loadClip } from "@/lib/clips";
 import { CURSOR_MS, cursorTopic, pack, paceFor, unpack, type Cursor, type PackedCursor } from "@/lib/cursors";
 import { shareFor } from "@/lib/fullRoom";
 import { HOSTED_KEY, roomTopic, type Snapshot } from "@/lib/room";
 import { db } from "@/lib/supabase";
 import { useMyDots } from "@/lib/useMyDots";
 import { usePretendPeople } from "@/lib/usePretendPeople";
+import { useSamples } from "@/lib/useSamples";
 import { useStage } from "@/lib/useStage";
+import { useVoiceNote } from "@/lib/useVoiceNote";
 
 interface Saved { url: string; name: string; kind: "full" | "loop"; seconds: number; note: string }
 
@@ -31,18 +35,10 @@ const PHASES: Record<TakeProgress["phase"], string> = {
   saving: "Saving",
 };
 
-function Qr({ text, className }: { text: string; className?: string }) {
-  const [src, setSrc] = useState("");
-  useEffect(() => {
-    QRCode.toDataURL(text, { margin: 2, width: 640, color: { dark: "#0e1513", light: "#f4ecdb" } }).then(setSrc);
-  }, [text]);
-  // eslint-disable-next-line @next/next/no-img-element
-  return src ? <img src={src} alt={`QR code for ${text}`} className={className} /> : <div className={className} />;
-}
-
 /**
- * The speaker screen, and the host's own place to tap. An open room always plays: the song has its
- * own clock, so phones keep playing even while this screen has no sound.
+ * The speaker screen, and the host's own place to tap. An open room always plays, so there is no
+ * stop or mute here. The song has its own clock, so phones keep playing even while the browser
+ * withholds sound from this screen.
  */
 export function Stage({ code }: { code: string }) {
   const { room, userId, number, dots, people, error, online, setGenre, move, clear } = useStage(code);
@@ -52,7 +48,6 @@ export function Stage({ code }: { code: string }) {
   const engine = useRef<Engine | null>(null);
   /** Sound is coming out of this screen. The room itself plays either way. */
   const [playing, setPlaying] = useState(false);
-  const [muted, setMuted] = useState(false);
   /** The browser wants a tap before it allows sound. */
   const [blocked, setBlocked] = useState(false);
   /** Another room holds the one open spot. This one waits and comes back when it is free. */
@@ -98,7 +93,7 @@ export function Stage({ code }: { code: string }) {
   };
 
   // Where the song is. Read from the engine while it sounds, and counted on from there while it
-  // does not, so a blocked, muted or interrupted Stage never stops the room.
+  // does not, so a blocked or interrupted Stage never stops the room.
   const song = useRef<{ seed: number; tick: number; at: number } | null>(null);
   const score = useCallback((): Score | null => {
     if (!live || !room) return null;
@@ -114,13 +109,13 @@ export function Stage({ code }: { code: string }) {
     return { seed: s.seed, tick: s.tick, beat };
   }, [live, room, playing, beat]);
 
-  const latest = useRef({ live, muted, all, beat, vibe: room?.vibe, score, save });
-  useEffect(() => { latest.current = { live, muted, all, beat, vibe: room?.vibe, score, save }; });
+  const latest = useRef({ live, all, beat, vibe: room?.vibe, score, save });
+  useEffect(() => { latest.current = { live, all, beat, vibe: room?.vibe, score, save }; });
 
   /** Turns the sound on, or back on. Safe to call at any time. */
   const wake = useCallback(async () => {
     const { Tone, Engine } = await loadSound();
-    const wanted = () => latest.current.live && !latest.current.muted;
+    const wanted = () => latest.current.live;
     if (!wanted()) return;
     if (!engine.current) {
       // A larger buffer: steady sound matters more than reacting a few milliseconds sooner.
@@ -166,7 +161,7 @@ export function Stage({ code }: { code: string }) {
   // Sound starts by itself, also after a reload or after getting the spot back. If the browser
   // insists on a tap, the first one anywhere will do.
   useEffect(() => {
-    if (!live || muted || playing) return;
+    if (!live || playing) return;
     const again = () => void wake();
     again();
     window.addEventListener("click", again);
@@ -177,7 +172,7 @@ export function Stage({ code }: { code: string }) {
       window.removeEventListener("keydown", again);
       document.removeEventListener("visibilitychange", again);
     };
-  }, [live, muted, playing, wake]);
+  }, [live, playing, wake]);
 
   const silence = useCallback(() => {
     engine.current?.stop();
@@ -313,10 +308,9 @@ export function Stage({ code }: { code: string }) {
       if (!clipId || loading.current.has(clipId)) continue;
       loading.current.add(clipId);
       (async () => {
-        const { data: clip } = await db().from("clips").select("storage_path").eq("id", clipId).single();
-        const { data: file } = clip ? await db().storage.from("voice-clips").download(clip.storage_path) : { data: null };
-        if (!clip || !file) throw new Error("clip not ready");
-        engine.current!.addClip(clipId, await file.arrayBuffer());
+        const clip = await loadClip(clipId);
+        if (!clip) throw new Error("clip not ready");
+        engine.current!.addClip(clipId, clip.data, clip.sample);
       })().catch(() => loading.current.delete(clipId));
     }
   }, [all, playing]);
@@ -337,6 +331,32 @@ export function Stage({ code }: { code: string }) {
     const t = tick();
     return t === null ? null : (t / STEPS_PER_BAR) % 1;
   }, [tick]);
+  // The host's own sounds: recorded, dropped in or found. Like on a phone, a new one lands just
+  // ahead of the beam, so it is heard almost at once. A dropped file lands where it was dropped.
+  const [adding, setAdding] = useState(false);
+  const [dropping, setDropping] = useState(false);
+  const { add } = my;
+  const ahead = useCallback(() => Math.min(0.95, Math.max(0.05, ((beam() ?? Math.random()) + 0.15) % 1)), [beam]);
+  const voice = useVoiceNote(roomId, userId, (clip, melodic) => void add(ahead(), melodic ? 0.34 + Math.random() * 0.16 : 0.14, clip));
+  const samples = useSamples(roomId, userId, useCallback((clip, at) => void add(at?.x ?? ahead(), at?.y ?? 0.34 + Math.random() * 0.16, clip), [add, ahead]));
+  const recording = voice.state === "recording";
+  useEffect(() => {
+    if (!recording) return;
+    const e = engine.current;
+    e?.hush(true);
+    return () => e?.hush(false);
+  }, [recording]);
+  const drop = {
+    onDragOver: (e: React.DragEvent) => { e.preventDefault(); setDropping(true); },
+    onDragLeave: (e: React.DragEvent) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false); },
+    onDrop: (e: React.DragEvent) => {
+      e.preventDefault();
+      setDropping(false);
+      const box = e.currentTarget.getBoundingClientRect();
+      if (e.dataTransfer.files.length) void samples.addFiles([...e.dataTransfer.files], { x: (e.clientX - box.left) / box.width, y: (e.clientY - box.top) / box.height });
+    },
+  };
+
   const hits = useCallback(() => engine.current?.drainHits() ?? [], []);
   const energy = useCallback(() => {
     const bins = engine.current?.meter.getValue() as Float32Array | undefined;
@@ -357,21 +377,22 @@ export function Stage({ code }: { code: string }) {
 
   return (
     <main className="grid h-dvh grid-cols-1 grid-rows-[minmax(0,1fr)_auto] overflow-hidden md:grid-cols-[minmax(0,1fr)_clamp(12rem,22vw,22rem)]">
-      <div className="relative min-h-0 min-w-0">
+      <div className="relative min-h-0 min-w-0" {...drop}>
         <Field className="absolute inset-0 size-full" dots={shown} mine={my.mine} beam={beam} hits={hits} energy={energy} cursors={otherPointers} onCursor={pointAt}
           onTap={my.add} onTapDot={my.remove} movable={others} onMove={drag} label={`Open field with ${placed} dots. Tap to add yours.`} />
-        {!playing && (muted || blocked) && (
-          <button className="btn btn-main absolute left-1/2 top-1/2 min-h-16 -translate-1/2 px-10 text-xl whitespace-nowrap" onClick={() => setMuted(false)}>
+        {!playing && blocked && (
+          <button className="btn btn-main absolute left-1/2 top-1/2 min-h-16 -translate-1/2 px-10 text-xl whitespace-nowrap" onClick={() => void wake()}>
             Turn the sound on
           </button>
         )}
+        {dropping && <p className="pointer-events-none absolute inset-3 z-20 grid place-items-center rounded-3xl border-2 border-dashed border-cream bg-ink/70 text-xl font-bold">Drop your sound here</p>}
+        {adding && <AddSound voice={voice} samples={samples} said={my.note} onClose={() => setAdding(false)} />}
+        {!adding && <Toast text={samples.busy ? `Adding ${samples.busy}` : voice.note || samples.note || my.note} />}
       </div>
 
       <aside className="flex min-h-0 flex-row items-center gap-4 overflow-y-auto p-4 md:flex-col md:items-stretch md:justify-center-safe md:p-6">
         <div className="shrink-0">
-          {/* Stands on the QR code. The small overlap puts its feet on the edge. */}
-          <Dancer tick={tick} className="pointer-events-none relative mx-auto -mb-1 w-16 md:-mb-[3%] md:w-3/5" />
-          {origin && <Qr text={join} className="aspect-square w-28 rounded-2xl md:w-full" />}
+          <TigerQr link={origin && join} tick={tick} qrClass="w-28 md:w-full" />
         </div>
         <div className="min-w-0">
           <p className="text-2xl font-extrabold leading-tight text-balance md:text-[clamp(1.5rem,2.6vw,2.5rem)]">Scan to play</p>
@@ -411,12 +432,12 @@ export function Stage({ code }: { code: string }) {
             </>
           )}
           <button className={`btn ${beat ? "btn-on" : "text-muted"}`} aria-pressed={beat} onClick={() => { setBeat(!beat); engine.current?.setBeat(!beat); }}>{beat ? "Beat on" : "Beat off"}</button>
+          <button className={`btn ${adding ? "btn-on" : ""}`} aria-expanded={adding} onClick={() => setAdding(!adding)}>Add a sound</button>
           <button className="btn" onClick={() => pretend.add(10)}>Add 10 people</button>
           <button className={`btn ${sure ? "btn-live" : ""}`} onBlur={() => setSure(false)}
             onClick={() => { if (sure) { pretend.reset(); my.setMine([]); void clear(); } setSure(!sure); }}>
             {sure ? "Tap again to clear" : "Clear"}
           </button>
-          {playing && !take && <button className="btn" onClick={() => { setMuted(true); silence(); }}>Mute this screen</button>}
         </div>
       </footer>
     </main>

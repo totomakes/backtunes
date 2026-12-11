@@ -5,6 +5,9 @@
 
 export const VOICE_RATE = 16000;
 export const MAX_VOICE_SECONDS = 2.2;
+/** Added sounds keep more of their treble. Four seconds at this rate fit the 200 KB upload limit. */
+export const SAMPLE_RATE = 24000;
+export const MAX_SAMPLE_SECONDS = 4;
 const SILENCE_RMS = 0.015;
 const PEAK = 0.85;
 const FADE_SECONDS = 0.018;
@@ -20,13 +23,13 @@ const rms = (x: Float32Array, from: number, to: number) => {
 };
 
 /** Cut the silence at both ends, set the peak to 0.85 and fade the edges so nothing clicks. */
-export function trimAndNormalize(x: Float32Array, rate = VOICE_RATE): Float32Array {
+export function trimAndNormalize(x: Float32Array, rate = VOICE_RATE, seconds = MAX_VOICE_SECONDS): Float32Array {
   const win = Math.round(rate * 0.01);
   let start = 0;
   let end = x.length;
   while (start + win < end && rms(x, start, start + win) < SILENCE_RMS) start += win;
   while (end - win > start && rms(x, end - win, end) < SILENCE_RMS) end -= win;
-  const out = x.slice(start, Math.min(end, start + Math.round(MAX_VOICE_SECONDS * rate)));
+  const out = x.slice(start, Math.min(end, start + Math.round(seconds * rate)));
   let peak = 0;
   for (const s of out) peak = Math.max(peak, Math.abs(s));
   if (peak < SILENCE_RMS) return new Float32Array(0);
@@ -166,6 +169,40 @@ export function singAt({ samples: x, rate, marks }: Voice, hz: number): Float32A
   return out;
 }
 
+/** How strongly a sound is made to ring on its note: a sound that has a pitch, and one that is only noise. */
+export const RING_PITCHED = 0.6;
+export const RING_NOISE = 0.97;
+/** A ringing noise may carry on a little after the sound itself is over. */
+const RING_TAIL_SECONDS = 0.4;
+
+/**
+ * Makes a sound harmonic. It runs around a loop exactly one vibration of the note long, like a
+ * plucked string: whatever fits the note builds up and everything between its harmonics fades. At
+ * RING_NOISE even a hiss or a clap comes out as that note. Comes back as loud as it went in.
+ */
+export function ringAt(x: Float32Array, rate: number, hz: number, strength: number): Float32Array {
+  const noise = strength >= RING_NOISE;
+  const out = new Float32Array(x.length + (noise ? Math.round(RING_TAIL_SECONDS * rate) : 0));
+  const period = rate / hz;
+  const past = (at: number) => {
+    const i = Math.floor(at);
+    return i < 0 ? 0 : out[i] + (out[i + 1] - out[i]) * (at - i);
+  };
+  // Hiss above the sixth harmonic adds no note, only noise.
+  const soft = noise ? 1 - Math.exp((-2 * Math.PI * 6 * hz) / rate) : 1;
+  let dull = 0;
+  for (let i = 0; i < out.length; i++) {
+    dull += soft * ((x[i] ?? 0) - dull);
+    // The average of two points around one period ago darkens each round without changing the pitch.
+    out[i] = dull + strength * 0.5 * (past(i - period - 0.5) + past(i - period + 0.5));
+  }
+  let peak = 0;
+  for (const v of out) peak = Math.max(peak, Math.abs(v));
+  const level = Math.min(rms(x, 0, x.length) / (rms(out, 0, x.length) || 1), PEAK / (peak || 1));
+  for (let i = 0; i < out.length; i++) out[i] *= level;
+  return out;
+}
+
 /**
  * Which note a voice sings: its height on the field picks from the notes allowed over this chord,
  * spread around the singer's own pitch. Bottom is about 8 semitones below it, top is an octave above.
@@ -207,6 +244,12 @@ export function processVoice(raw: Float32Array, rate = VOICE_RATE): ProcessedVoi
   const to = Math.round(sung[sung.length - 1].at + rate * 0.15);
   const voice = trimAndNormalize(samples.slice(from, to), rate);
   return { samples: voice.length >= rate * 0.06 ? voice : samples, hz, melodic: true };
+}
+
+/** Cut, levelled and faded here. The engine tunes it, like a voice. Null when it is silent. */
+export function processSample(raw: Float32Array): Float32Array | null {
+  const samples = trimAndNormalize(raw, SAMPLE_RATE, MAX_SAMPLE_SECONDS);
+  return samples.length ? samples : null;
 }
 
 /** Reads the mono 16-bit WAV made by encodeWav, keeping its own sample rate. */

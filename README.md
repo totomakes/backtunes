@@ -34,12 +34,15 @@ Only one room is open at a time. The home page shows it live, and anyone can joi
    on the field by itself. Any of your own dots can be dragged anywhere.
 4. Each guest gets **up to 10 dots**, fewer when more than 50 people share the room. One more replaces their oldest,
    so nobody takes over. At **500 dots** the room thins out to 50 over half a minute, and then fills up again.
-5. The host picks one of five genres, can add dots too, and can move anyone's. Everything else is automatic: a built-in
+5. The host can **add sounds**: record a voice, choose audio files or drop them on the canvas. Any sound is tuned to
+   the music, and its height on the canvas picks the note. A search box opens MyInstants to find some.
+6. The host picks one of five genres, can add dots too, and can move anyone's. Everything else is automatic: a built-in
    conductor moves through grooves, lifts and breakdowns, always at a steady tempo.
-6. The host **records** it: a full take with an intro and closing, or a one-minute loop.
+7. The host **records** it: a full take with an intro and closing, or a one-minute loop.
 
-The Stage plays through the room speakers. Guests also hear it on their own phone from
-their first tap, with a mute button on the canvas. Headphones work best.
+A room never stops: the Stage has no stop or mute button. Everyone who joins hears the music too, at once or after
+one tap if their browser asks for it, with a mute button of their own. Headphones work best. On a computer, guests
+see the same screen as the Stage, with the dancing tiger and the QR code. On a phone, **Invite** shows both.
 Everyone sees each other's cursors move as they join and tap.
 
 ## The math
@@ -56,6 +59,7 @@ Everyone sees each other's cursors move as they join and tap.
 | Getting too loud | Each voice is scaled by `1/√n`, then the mix goes through a compressor and limiter. |
 | It gets repetitive | A conductor changes the section every 8 bars and varies the drums every bar. |
 | Off-key voices | The app finds the voice in the recording and re-sings it on one steady note from the current chord, with two harmony notes behind it. The height of the dot picks which note, so dragging a voice up or down changes what it sings. |
+| Noisy sounds | Applause, claps and hiss have no note to tune. They run through a loop as long as one vibration of the chord note, like a plucked string, until only that note and its harmonics are left. |
 
 The code: [`field.ts`](src/audio/field.ts) (place to timing and height),
 [`harmony.ts`](src/audio/harmony.ts) (height to pitch), [`scheduler.ts`](src/audio/scheduler.ts)
