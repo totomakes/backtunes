@@ -4,9 +4,10 @@ import { useState } from "react";
 import type { Dot } from "@/audio/types";
 import { VIBE_LIST, VIBES } from "@/audio/vibes";
 import { simulateCrowd } from "@/audio/scheduler";
-import { encodeWav } from "@/audio/voice";
+import { VOICE_RATE, encodeWav } from "@/audio/voice";
+import { chance } from "@/audio/conductor";
 
-interface Result { vibe: string; people: number; rms: number; peak: number; crest: number; bands: number[]; load: number; url: string }
+interface Result { vibe: string; people: string; rms: number; peak: number; crest: number; bands: number[]; load: number; url: string }
 
 const db = (x: number) => 20 * Math.log10(Math.max(x, 1e-6));
 
@@ -24,6 +25,21 @@ function bandSplit(x: Float32Array, rate: number) {
   return sums.map((v) => Math.round(10 * Math.log10(Math.max(v / x.length, 1e-9))));
 }
 
+/** The same crowd on every run, so two versions of the sound can be compared. */
+const crowdOf = (people: number) => {
+  let n = 0;
+  return simulateCrowd(people, () => chance(2026, n++));
+};
+
+const CASES = [{ people: 0, voices: 0 }, { people: 10, voices: 0 }, { people: 70, voices: 0 }, { people: 70, voices: 12 }];
+
+/** A stand-in voice note: half a second of "aah" at `hz`, or a burst of noise when `hz` is 0. */
+const fakeVoice = (hz: number) => encodeWav([Float32Array.from({ length: VOICE_RATE / 2 }, (_, i) => {
+  const t = i / VOICE_RATE;
+  const body = hz ? [1, 0.5, 0.3, 0.15].reduce((sum, a, h) => sum + a * Math.sin(2 * Math.PI * hz * (h + 1) * t), 0) * 0.55 : chance(1, i) * 2 - 1;
+  return 0.85 * body * Math.min(1, t / 0.018, (0.5 - t) / 0.018);
+})], VOICE_RATE).arrayBuffer();
+
 /** The chaos test, offline: render a random crowd through the real engine and measure the mix. */
 export default function Lab() {
   const [results, setResults] = useState<Result[]>([]);
@@ -34,13 +50,15 @@ export default function Lab() {
     setResults([]);
     const Tone = await import("tone");
     const { Engine } = await import("@/audio/engine");
-    for (const { id } of VIBE_LIST) for (const people of [0, 10, 70]) {
-      const dots: Dot[] = simulateCrowd(people);
+    for (const { id } of VIBE_LIST) for (const { people, voices } of CASES) {
+      // Every fourth voice note is a clap or a "tss". They sit where the phone would put them.
+      const dots: Dot[] = crowdOf(people).map((d, i) => (i < voices ? { ...d, y: i % 4 ? 0.4 : 0.14, clipId: `voice-${i}` } : d));
       const seconds = (60 / VIBES[id].bpm) * 16 * 2;
       const began = performance.now();
-      const buffer = await Tone.Offline(({ transport }) => {
+      const buffer = await Tone.Offline(async ({ transport }) => {
         const engine = new Engine();
         engine.setGenre(id);
+        for (let i = 0; i < voices; i++) await engine.addClip(`voice-${i}`, await fakeVoice(i % 4 ? 130 + i * 20 : 0), i % 4 ? 130 + i * 20 : 0, i % 4 > 0);
         engine.setDots(dots);
         transport.start(0);
       }, seconds, 2, 44100);
@@ -54,7 +72,7 @@ export default function Lab() {
       }
       const rms = Math.sqrt(sum / l.length);
       setResults((all) => [...all, {
-        vibe: VIBES[id].name, people, rms: db(rms), peak: db(peak), crest: db(peak) - db(rms),
+        vibe: VIBES[id].name, people: voices ? `${people}, ${voices} voices` : `${people}`, rms: db(rms), peak: db(peak), crest: db(peak) - db(rms),
         bands: bandSplit(l, 44100), load, url: URL.createObjectURL(encodeWav([l, r], 44100)),
       }]);
     }
@@ -66,6 +84,7 @@ export default function Lab() {
       <h1 className="text-3xl font-bold">Chaos lab</h1>
       <p className="mt-2 max-w-prose text-muted">
         Renders each vibe with nobody, 10 people and 70 people tapping at random, then measures the mix.
+        The last run of each adds 12 voice notes. Nobody means drums only.
       </p>
       <button className="btn btn-main mt-5" onClick={run} disabled={busy}>{busy ? "Rendering" : "Run the test"}</button>
       <div className="mt-6 overflow-x-auto">
