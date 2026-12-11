@@ -20,6 +20,7 @@ export function useListen(snap: { data: Snapshot; at: number } | null, dots: Dot
   const sound = useRef<Awaited<ReturnType<typeof loadSound>> | null>(null);
   const [ready, setReady] = useState(false);
   const [on, setOn] = useState(false);
+  const [muted, setMuted] = useState(false);
 
   // Loaded ahead of time: an iPhone only allows sound when nothing is awaited inside the tap.
   useEffect(() => {
@@ -49,10 +50,28 @@ export function useListen(snap: { data: Snapshot; at: number } | null, dots: Dot
     setOn(true);
   }, []);
 
-  const turnOff = useCallback(() => {
-    engine.current?.stop();
-    setOn(false);
-  }, []);
+  // Browsers only allow sound after a tap, so the first tap anywhere turns it on.
+  useEffect(() => {
+    if (!ready || on || muted) return;
+    // These two are the events an iPhone accepts as a tap.
+    window.addEventListener("touchend", turnOn);
+    window.addEventListener("click", turnOn);
+    return () => {
+      window.removeEventListener("touchend", turnOn);
+      window.removeEventListener("click", turnOn);
+    };
+  }, [ready, on, muted, turnOn]);
+
+  const toggleMute = useCallback(() => {
+    if (muted) {
+      if (sound.current) turnOn();
+      setMuted(false);
+    } else {
+      engine.current?.stop();
+      setOn(false);
+      setMuted(true);
+    }
+  }, [muted, turnOn]);
 
   useEffect(() => { if (on) engine.current?.setDots(dots); }, [dots, on]);
 
@@ -81,5 +100,5 @@ export function useListen(snap: { data: Snapshot; at: number } | null, dots: Dot
     }
   }, [dots, on]);
 
-  return { ready, on, turnOn, turnOff };
+  return { muted, toggleMute };
 }

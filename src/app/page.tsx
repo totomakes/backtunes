@@ -7,7 +7,7 @@ import { chance } from "@/audio/conductor";
 import type { Dot } from "@/audio/types";
 import { vibeOf } from "@/audio/vibes";
 import { Field } from "@/board/Field";
-import { explain, type Room } from "@/lib/room";
+import { HOSTED_KEY, explain, type Room } from "@/lib/room";
 import { db, ensureUser } from "@/lib/supabase";
 import { useLiveSession } from "@/lib/useLiveSession";
 
@@ -29,9 +29,12 @@ export default function Home() {
   // Buttons do nothing until the page is interactive, so keep them disabled until then.
   const ready = useSyncExternalStore(() => () => {}, () => true, () => false);
 
+  const hosted = useSyncExternalStore(() => () => {}, () => localStorage.getItem(HOSTED_KEY), () => null);
+
   // One bar per pass, at the genre's own tempo.
   const bar = (60 / vibeOf(live?.vibe ?? "house").bpm) * 4000;
-  const beam = useCallback(() => (performance.now() / bar) % 1, [bar]);
+  const moving = live ? live.playing : true;
+  const beam = useCallback(() => (moving ? (performance.now() / bar) % 1 : null), [bar, moving]);
 
   const create = async () => {
     setBusy(true);
@@ -47,9 +50,13 @@ export default function Home() {
     }
   };
 
-  const start = (
-    <button className={`btn min-h-14 px-8 text-lg ${live ? "" : "btn-main"}`} onClick={create} disabled={busy || !ready}>
-      {busy ? "Starting" : live ? "Start your own room" : "Start a room"}
+  // One room at a time: while one is open, the only ways in are joining it or, for its host,
+  // going back to the Stage.
+  const start = live ? hosted === live.code && (
+    <Link className="btn min-h-14 px-8 text-lg" href={`/stage/${live.code}`}>Back to your Stage</Link>
+  ) : (
+    <button className="btn btn-main min-h-14 px-8 text-lg" onClick={create} disabled={busy || !ready || live === undefined}>
+      {busy ? "Starting" : "Start a room"}
     </button>
   );
 
@@ -82,8 +89,8 @@ export default function Home() {
           <div className="mb-3 flex min-h-7 items-center gap-2.5" aria-live="polite">
             {live ? (
               <>
-                <span className="size-3 rounded-full bg-live" />
-                <p><strong>Playing now</strong> <span className="text-muted">{vibeOf(live.vibe).name}, {live.people} {live.people === 1 ? "person" : "people"}, {live.dots.length} {live.dots.length === 1 ? "dot" : "dots"}</span></p>
+                <span className={`size-3 shrink-0 rounded-full ${live.playing ? "bg-live" : "bg-muted"}`} />
+                <p><strong>{live.playing ? "Playing now" : "Room open, music starts soon"}</strong> <span className="text-muted">{vibeOf(live.vibe).name}, {live.people} {live.people === 1 ? "person" : "people"}, {live.dots.length} {live.dots.length === 1 ? "dot" : "dots"}</span></p>
               </>
             ) : live === null && <p className="text-muted">Nobody is playing right now. This is an example.</p>}
           </div>

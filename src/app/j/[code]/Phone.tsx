@@ -20,7 +20,6 @@ export function Phone({ code }: { code: string }) {
   const [crowd, setCrowd] = useState<{ dots: Dot[]; at: number }>({ dots: [], at: 0 });
   const [news, setNews] = useState<{ data: Snapshot; at: number } | null>(null);
   const snap = news?.data;
-  const [choosing, setChoosing] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const { mine, setMine, add, remove, move, note, left, lastTap } = useMyDots(room?.id, me?.id);
   const pointers = useRef<Cursor[]>([]);
@@ -102,29 +101,24 @@ export function Phone({ code }: { code: string }) {
   }
   if (!room || !me) return <main className="grid min-h-dvh place-content-center text-muted">Joining the room</main>;
 
-  if (choosing) {
-    return (
-      <main className="mx-auto grid min-h-dvh max-w-sm content-center gap-3 p-6">
-        <h1 className="text-4xl font-extrabold text-balance">You are player {me.number}</h1>
-        <p className="mb-5 text-lg text-muted">Tap dots, and the whole room turns into one tune.</p>
-        <button className="btn btn-main min-h-14 text-lg" disabled={!listen.ready} onClick={() => { listen.turnOn(); setChoosing(false); }}>Play sound on this phone</button>
-        <button className="btn min-h-14 text-lg" onClick={() => setChoosing(false)}>Use the room speakers</button>
-        <p className="mt-2 text-sm text-muted">Playing on your phone? Headphones sound best.</p>
-      </main>
-    );
-  }
-
   return (
     <main className="mx-auto flex h-dvh max-w-2xl flex-col">
       <header className="flex items-center gap-3 p-3">
         <span className="size-4 shrink-0 rounded-full" style={{ background: playerColor(me.number) }} />
         <h1 className="font-bold whitespace-nowrap">Player {me.number}</h1>
         <p className="ml-auto min-w-0 truncate text-sm text-muted">{vibeOf(snap?.v ?? room.vibe).name}{snap && `, ${snap.n} here`}</p>
-        <button className={`btn shrink-0 px-4 text-sm whitespace-nowrap ${listen.on ? "btn-on" : "text-muted"}`} aria-pressed={listen.on} disabled={!listen.ready}
-          onClick={listen.on ? listen.turnOff : listen.turnOn}>{listen.on ? "Sound on" : "Sound off"}</button>
       </header>
-      <Field className="min-h-0 w-full flex-1" dots={others} mine={mine} beam={beam} cursors={otherPointers} onCursor={point} onTap={add} onTapDot={remove} onMove={move}
-        label={`Open field. You have ${mine.length} of ${MAX_DOTS} dots. Tap anywhere to add one.`} />
+      <div className="relative min-h-0 flex-1">
+        <Field className="absolute inset-0 size-full" dots={others} mine={mine} beam={beam} cursors={otherPointers} onCursor={point} onTap={add} onTapDot={remove} onMove={move}
+          label={`Open field. You have ${mine.length} of ${MAX_DOTS} dots. Tap anywhere to add one.`} />
+        <button onClick={listen.toggleMute} aria-pressed={listen.muted} aria-label={listen.muted ? "Turn sound on" : "Mute"}
+          className="absolute right-3 top-3 grid size-12 cursor-pointer place-items-center rounded-full border border-line bg-ink/70 text-cream">
+          <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor" />
+            {listen.muted ? <path d="m16 9.5 5 5m0-5-5 5" /> : <path d="M15.5 9a4.2 4.2 0 0 1 0 6M18.5 6.5a7.8 7.8 0 0 1 0 11" />}
+          </svg>
+        </button>
+      </div>
       <footer className="p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
         <div className="flex items-center gap-1.5" aria-hidden>
           {Array.from({ length: MAX_DOTS }, (_, i) => (

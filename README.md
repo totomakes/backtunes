@@ -25,7 +25,7 @@ The result is background music that the people in the room are making together.
 
 ## How a night works
 
-While a Stage is playing, the home page shows that session live and anyone can join from there.
+Only one room is open at a time. The home page shows it live, and anyone can join from there.
 
 1. The host opens a **Stage** on a laptop plugged into the speakers. A plain beat starts, with no tune of its own:
    the melody comes from the room.
@@ -37,8 +37,8 @@ While a Stage is playing, the home page shows that session live and anyone can j
    conductor moves through grooves, lifts and breakdowns, always at a steady tempo.
 6. The host **records** it: a full take with an intro and closing, or a one-minute loop.
 
-The Stage plays through the room speakers. Guests can also turn on sound on their own phone,
-which is best with headphones: many phone speakers slightly out of time would bring the chaos back.
+The Stage plays through the room speakers. Guests also hear it on their own phone from
+their first tap, with a mute button on the canvas. Headphones work best.
 Everyone sees each other's cursors move as they join and tap.
 
 ## The math
@@ -62,7 +62,16 @@ The code: [`field.ts`](src/audio/field.ts) (place to timing and height),
 
 ## Built with
 
-Next.js, Tone.js (Web Audio), Supabase (anonymous sign-in, Postgres, Realtime, Storage), Vercel.
+Next.js and Tone.js (Web Audio) on Vercel, with Supabase for everything shared:
+
+- **Auth:** anonymous sign-in, so guests join from a QR code with no account.
+- **Postgres:** rooms, players, dots and recordings. Triggers enforce the 10-dot limit, and functions
+  handle joining, hosting and keeping to one open room.
+- **Row Level Security:** people can only change their own dots, only hosts can run a room, and voice
+  recordings are readable only by their owner and the host.
+- **Realtime:** private Broadcast channels carry taps, live cursors, the beat position and the crowd.
+  A database trigger sends each tap to the Stage.
+- **Storage:** private voice notes, and recorded takes with share links.
 
 ## Run it locally
 

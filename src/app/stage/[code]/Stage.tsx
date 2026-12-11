@@ -11,7 +11,7 @@ import { encodeWav } from "@/audio/voice";
 import { loadSound } from "@/lib/sound";
 import { Field } from "@/board/Field";
 import { CURSOR_MS, cursorTopic, pack, paceFor, unpack, type Cursor, type PackedCursor } from "@/lib/cursors";
-import { roomTopic, type Snapshot } from "@/lib/room";
+import { HOSTED_KEY, explain, roomTopic, type Snapshot } from "@/lib/room";
 import { db } from "@/lib/supabase";
 import { useMyDots } from "@/lib/useMyDots";
 import { usePretendPeople } from "@/lib/usePretendPeople";
@@ -40,7 +40,8 @@ function Qr({ text, className }: { text: string; className?: string }) {
 /** The speaker screen. The only device that makes sound, and the host's own place to tap. */
 export function Stage({ code }: { code: string }) {
   const { room, userId, number, dots, people, error, online, setGenre, clear } = useStage(code);
-  const my = useMyDots(room?.id, userId);
+  const roomId = room?.id;
+  const my = useMyDots(roomId, userId);
   const pretend = usePretendPeople();
   const engine = useRef<Engine | null>(null);
   const [playing, setPlaying] = useState(false);
@@ -106,6 +107,29 @@ export function Stage({ code }: { code: string }) {
   // Fetch the sound code early, so the Start tap can make sound at once.
   useEffect(() => { void loadSound(); }, []);
 
+  // Check in while this page is open. It keeps the room listed on the home page and holds the one
+  // open spot. If another room took the spot meanwhile, this one stops.
+  const [taken, setTaken] = useState(false);
+  useEffect(() => {
+    if (!roomId || taken) return;
+    const checkIn = async () => {
+      const { error } = await db().rpc("set_live", { room: roomId, playing });
+      if (!error?.message.includes("ROOM_OPEN")) return;
+      engine.current?.stop();
+      setPlaying(false);
+      setTaken(true);
+    };
+    void checkIn();
+    const t = setInterval(checkIn, 20_000);
+    return () => clearInterval(t);
+  }, [roomId, playing, taken]);
+  // Leaving through a link frees the spot at once. A closed laptop frees it after 90 seconds.
+  useEffect(() => {
+    if (!roomId || taken) return;
+    localStorage.setItem(HOSTED_KEY, code.toUpperCase());
+    return () => { void db().rpc("close_room", { room: roomId }).then(() => {}, () => {}); };
+  }, [roomId, code, taken]);
+
   // Keep the laptop awake while it plays.
   useEffect(() => {
     if (!playing) return;
@@ -130,21 +154,8 @@ export function Stage({ code }: { code: string }) {
       return { d: packDots(all), n: crowd, v: room!.vibe, b: at ? [at.phase, engine.current!.lapSeconds] : null, k: score ? [score.seed, Math.round(score.tick * 100) / 100, score.beat ? 1 : 0] : null };
     };
   });
-  const roomId = room?.id;
   const crowdSize = useRef(0);
   useEffect(() => { crowdSize.current = people; }, [people]);
-
-  // Tell the home page this room is playing, so visitors can find it and join.
-  useEffect(() => {
-    if (!playing || !roomId) return;
-    const say = (on: boolean) => db().rpc("set_live", { room: roomId, playing: on }).then(() => {}, () => {});
-    void say(true);
-    const t = setInterval(() => say(true), 20_000);
-    return () => {
-      clearInterval(t);
-      void say(false);
-    };
-  }, [playing, roomId]);
 
   // Pointers: phones send theirs to the Stage only, and the Stage sends everyone one merged list.
   const pointers = useRef(new Map<number, Cursor>());
@@ -226,10 +237,11 @@ export function Stage({ code }: { code: string }) {
     return bins ? Math.max(0, Math.min(1, (bins[1] + 70) / 50)) : 0.2;
   }, []);
 
-  if (error) {
+  const problem = taken ? explain(new Error("ROOM_OPEN")) : error;
+  if (problem) {
     return (
       <main className="grid min-h-dvh place-content-center gap-5 p-6 text-center">
-        <p className="max-w-md text-xl">{error}</p>
+        <p className="max-w-md text-xl">{problem}</p>
         <Link className="btn btn-main justify-self-center" href="/">Go to the start page</Link>
       </main>
     );

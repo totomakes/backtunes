@@ -116,6 +116,14 @@ check("stage hears room changes and the clear", heard.some((h) => h.event === "r
 const take = `${room.id}/check.wav`;
 check("host saves a take", !(await host.db.storage.from("takes").upload(take, wav)).error);
 check("player cannot save a take", !!(await ben.db.storage.from("takes").upload(`${room.id}/x.wav`, wav)).error);
+const rival = await ben.db.rpc("create_room");
+check("nobody can open a second room", !!rival.error?.message.includes("ROOM_OPEN"), rival);
+check("the host gets their own room back", (await host.db.rpc("create_room")).data?.id === room.id);
+await host.db.rpc("close_room", { room: room.id });
+const after = await ben.db.rpc("create_room");
+check("a closed room frees the spot", !after.error, after.error);
+check("the old room cannot reopen meanwhile", !!(await host.db.rpc("set_live", { room: room.id, playing: true })).error);
+await ben.db.rpc("close_room", { room: after.data?.id });
 await host.db.storage.from("takes").remove([take]);
 await host.db.storage.from("voice-clips").remove([path]);
 

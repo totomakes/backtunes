@@ -21,6 +21,9 @@ export interface Snapshot {
   b: [number, number] | null;
 }
 
+/** Remembers on this device which room it hosts, so the home page can offer the way back. */
+export const HOSTED_KEY = "backtunes-hosted";
+
 export const stageTopic = (id: string) => `stage:${id}`;
 export const roomTopic = (id: string) => `room:${id}`;
 
@@ -48,6 +51,7 @@ export function explain(e: unknown): string {
   const m = e instanceof Error ? e.message : String((e as { message?: string })?.message ?? e);
   if (m.includes("ROOM_NOT_FOUND")) return "There is no room with that code. Check the code on the big screen.";
   if (m.includes("REMOVED_FROM_ROOM")) return "The host removed you from this room.";
+  if (m.includes("ROOM_OPEN")) return "Another room is open right now, and only one can be open at a time. Join that one from the start page.";
   if (m.includes("Too many rooms")) return "You have started a lot of rooms. Try again in an hour.";
   if (/rate limit/i.test(m)) return "Too many people joined from this Wi-Fi at once. Wait a minute, or switch to mobile data.";
   if (/fetch|network|load failed/i.test(m)) return "No connection. Check your internet and try again.";
