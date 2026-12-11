@@ -7,7 +7,7 @@ import { MAX_DOTS, type Dot } from "@/audio/types";
 import { vibeOf } from "@/audio/vibes";
 import { Field } from "@/board/Field";
 import { Dancer } from "@/components/Dancer";
-import { InviteSheet, ShareButton, TigerQr } from "@/components/Invite";
+import { InviteSheet, CopyLink, TigerQr } from "@/components/Invite";
 import { unpack, useCursorSender, type Cursor, type PackedCursor } from "@/lib/cursors";
 import { explain, joinRoom, loadDots, playerColor, roomTopic, type Room, type Snapshot } from "@/lib/room";
 import { db, ensureUser } from "@/lib/supabase";
@@ -185,13 +185,11 @@ export function Phone({ code }: { code: string }) {
       </div>
       {/* On a computer, the same side panel as the Stage. */}
       <aside className="hidden min-h-0 flex-col justify-center-safe gap-4 overflow-y-auto p-6 md:flex">
-        <div className="shrink-0"><TigerQr link={link} tick={tick} /></div>
+        <div className="shrink-0"><TigerQr link={link} tick={tick} /><CopyLink link={link} className="mt-3" /></div>
         <div>
           <p className="text-[clamp(1.5rem,2.6vw,2.5rem)] leading-tight font-extrabold text-balance">Scan to play</p>
-          <p className="mt-1 break-words text-muted">or share the link with anyone</p>
           {snap && <p className="mt-1"><strong>{snap.n}</strong> {snap.n === 1 ? "person" : "people"}, <strong>{dotCount}</strong> {dotCount === 1 ? "dot" : "dots"}</p>}
         </div>
-        <ShareButton link={link} className="w-full shrink-0" />
       </aside>
       <footer className="p-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:col-span-2 md:flex md:items-center md:gap-6 md:px-6">
         <p className="hidden shrink-0 items-center gap-3 font-bold md:flex"><span className="size-4 rounded-full" style={{ background: color }} />Player {me.number}</p>

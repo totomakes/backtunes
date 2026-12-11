@@ -12,7 +12,7 @@ import { loadSound } from "@/lib/sound";
 import { Field } from "@/board/Field";
 import { AddSound } from "@/components/AddSound";
 import { HostLink } from "@/components/HostLink";
-import { TigerQr } from "@/components/Invite";
+import { CopyLink, TigerQr } from "@/components/Invite";
 import { Toast } from "@/components/Toast";
 import { loadClip } from "@/lib/clips";
 import { CURSOR_MS, cursorTopic, pack, paceFor, unpack, type Cursor, type PackedCursor } from "@/lib/cursors";
@@ -383,10 +383,11 @@ export function Stage({ code }: { code: string }) {
       <aside className="flex min-h-0 flex-row items-center gap-4 overflow-y-auto p-4 md:flex-col md:items-stretch md:justify-center-safe md:p-6">
         <div className="shrink-0">
           <TigerQr link={origin && join} tick={tick} qrClass="w-28 md:w-full" />
+          <CopyLink link={origin && join} className="mt-3 hidden md:block" />
         </div>
         <div className="min-w-0">
           <p className="text-2xl font-extrabold leading-tight text-balance md:text-[clamp(1.5rem,2.6vw,2.5rem)]">Scan to play</p>
-          <p className="mt-1 text-muted break-words">or open {origin.replace(/^https?:\/\//, "")}</p>
+          <CopyLink link={origin && join} className="mt-1 md:hidden" />
           <p className="mt-1" aria-live="polite">
             <strong>{crowd}</strong> {crowd === 1 ? "person" : "people"}, <strong>{placed}</strong> {placed === 1 ? "dot" : "dots"}
           </p>
