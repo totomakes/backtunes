@@ -13,7 +13,7 @@ describe("700 random dots", () => {
   it("never exceeds the voice cap or the hit budget", () => {
     for (let loop = 0; loop < 64; loop++) {
       const plan = planLoop(crowd, { steps: 16, loop });
-      for (const step of plan) expect(step.length).toBeLessThanOrEqual(9);
+      for (const step of plan) expect(step.length).toBeLessThanOrEqual(8);
       for (const lane of LANES) {
         const hits = plan.filter((s) => s.some((v) => v.lane === lane.id));
         expect(hits.length).toBeLessThanOrEqual(lane.hitsPerBar);

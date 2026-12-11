@@ -78,6 +78,7 @@ export class Engine {
   /** Step within the current lap, and laps done. */
   private lapStep = 0;
   private lap = 0;
+  private beat = true;
   private hits: Hit[] = [];
   private marks: { time: number; step: number; bar: number }[] = [];
   private clips = new Map<string, Clip>();
@@ -127,8 +128,8 @@ export class Engine {
     }]),
   ) as Record<Lane, { filter: Tone.Filter; pan: Tone.Panner }>;
   private pad = new Tone.PolySynth(Tone.Synth, {
-    oscillator: { type: "fatsawtooth", count: 2, spread: 18 }, volume: -11,
-    envelope: { attack: 0.03, decay: 0.3, sustain: 0.5, release: 0.5 },
+    oscillator: { type: "fattriangle", count: 2, spread: 14 }, volume: -7,
+    envelope: { attack: 0.07, decay: 0.3, sustain: 0.5, release: 0.5 },
   });
   private lead = new Tone.PolySynth(Tone.Synth, {
     oscillator: { type: "fattriangle", count: 2, spread: 10 }, volume: -2,
@@ -185,7 +186,8 @@ export class Engine {
     for (const id of ["pad", "lead", "sparkle"] as const) {
       this.lanes[id].filter.chain(this.lanes[id].pan, this.crowd);
     }
-    this.voiceBus.connect(pan);
+    // Cut the rumble and handling noise out of sung notes.
+    this.voiceBus.chain(new Tone.Filter({ frequency: 180, type: "highpass" }), pan);
     this.chopBus.connect(this.lanes.sparkle.pan);
     const send = new Tone.Gain(0.8);
     this.crowd.connect(send);
@@ -239,6 +241,11 @@ export class Engine {
     this.vibe = this.nextVibe!;
     this.nextVibe = null;
     this.applyVibe();
+  }
+
+  /** Drums on or off. The low pulse and the crowd keep playing. */
+  setBeat(on: boolean) {
+    this.beat = on;
   }
 
   private setSection(bar: number) {
@@ -426,7 +433,7 @@ export class Engine {
     this.applyTempo();
     this.setSection(Math.floor(this.tick / STEPS_PER_BAR));
     this.chordTone.frequency.value = v.padCutoff;
-    this.pad.set({ envelope: { attack: Math.max(0.02, v.padAttack * 0.6) } });
+    this.pad.set({ envelope: { attack: Math.max(0.07, v.padAttack * 0.6) } });
   }
 
   private get steps() {
@@ -485,7 +492,9 @@ export class Engine {
   /** The base: drums, a low root and a faint bed under them. No tune. */
   private playGroove(step: number, bar: number, time: number, sixteenth: number) {
     const { pulse, pump } = this.vibe;
-    const { kick, clap, hat, openHat } = drumsAt(this.vibe, this.section, bar, step, this.seed);
+    const { kick, clap, hat, openHat } = this.beat
+      ? drumsAt(this.vibe, this.section, bar, step, this.seed)
+      : { kick: 0, clap: 0, hat: 0, openHat: 0 };
     if (kick) {
       this.kick.triggerAttackRelease("F1", 0.2, time, kick);
       if (pump) {

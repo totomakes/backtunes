@@ -44,6 +44,7 @@ export function Stage({ code }: { code: string }) {
   const [starting, setStarting] = useState(false);
   const [take, setTake] = useState<TakeProgress | null>(null);
   const [saved, setSaved] = useState<Saved[]>([]);
+  const [beat, setBeat] = useState(true);
   const [sure, setSure] = useState(false);
   const origin = useSyncExternalStore(() => () => {}, () => location.origin, () => "");
 
@@ -91,6 +92,7 @@ export function Stage({ code }: { code: string }) {
     }
     engine.current.setGenre(room.vibe);
     engine.current.setDots(all);
+    engine.current.setBeat(beat);
     await engine.current.start();
     setPlaying(true);
     setStarting(false);
@@ -143,6 +145,22 @@ export function Stage({ code }: { code: string }) {
       db().removeChannel(ch);
     };
   }, [roomId, pace]);
+
+  // Fetch each new voice note once, so it is ready before the beam reaches it.
+  const loading = useRef(new Set<string>());
+  useEffect(() => {
+    if (!playing) return;
+    for (const { clipId } of all) {
+      if (!clipId || loading.current.has(clipId)) continue;
+      loading.current.add(clipId);
+      (async () => {
+        const { data: clip } = await db().from("clips").select("storage_path,hz,melodic").eq("id", clipId).single();
+        const { data: file } = clip ? await db().storage.from("voice-clips").download(clip.storage_path) : { data: null };
+        if (!clip || !file) throw new Error("clip not ready");
+        await engine.current!.addClip(clipId, await file.arrayBuffer(), clip.hz, clip.melodic);
+      })().catch(() => loading.current.delete(clipId));
+    }
+  }, [all, playing]);
 
   const beam = useCallback(() => engine.current?.position()?.phase ?? null, []);
   const hits = useCallback(() => engine.current?.drainHits() ?? [], []);
@@ -214,6 +232,7 @@ export function Stage({ code }: { code: string }) {
               <button className="btn" onClick={() => engine.current?.record("loop")}>Record 1-min loop</button>
             </>
           )}
+          <button className={`btn ${beat ? "btn-on" : "text-muted"}`} aria-pressed={beat} onClick={() => { setBeat(!beat); engine.current?.setBeat(!beat); }}>{beat ? "Beat on" : "Beat off"}</button>
           <button className="btn" onClick={() => pretend.add(10)}>Add 10 people</button>
           <button className={`btn ${sure ? "btn-live" : ""}`} onBlur={() => setSure(false)}
             onClick={() => { if (sure) { pretend.reset(); my.setMine([]); void clear(); } setSure(!sure); }}>

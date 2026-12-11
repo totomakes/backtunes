@@ -1,7 +1,7 @@
-import { LANES, MAX_DOTS, STEPS_PER_BAR, laneOf, type Dot, type Lane, type Seat } from "./types";
+import { LANES, MAX_DOTS, MAX_VOICES, STEPS_PER_BAR, laneOf, type Dot, type Lane, type Seat } from "./types";
 
 /**
- * Decides which dots sound. Takes the whole crowd's dots, returns at most 9 voices per step.
+ * Decides which dots sound. Takes the whole crowd's dots, returns at most 8 voices per step.
  *
  *   1. Merge: dots on the same cell become one stronger voice. Agreement is emphasis.
  *   2. Hit budget: a layer may only sound on so many steps per bar, spread evenly.
@@ -42,6 +42,7 @@ interface Cell {
   row: number;
   dots: Seat[];
   fresh: boolean;
+  voice: boolean;
 }
 
 /** A rhythm choice holds for this many loops before rotating, so the ear can catch it. */
@@ -88,9 +89,10 @@ export function planLoop(dots: Seat[], { steps, loop, density, fresh }: PlanOpti
       if (laneOf(dot.row).id !== lane.id) continue;
       const step = dot.step % steps;
       const cells = byStep.get(step) ?? new Map<number, Cell>();
-      const cell = cells.get(dot.row) ?? { row: dot.row, dots: [], fresh: false };
+      const cell = cells.get(dot.row) ?? { row: dot.row, dots: [], fresh: false, voice: false };
       cell.dots.push(dot);
       cell.fresh ||= fresh?.has(dot.id) ?? false;
+      cell.voice ||= !!dot.clipId;
       cells.set(dot.row, cell);
       byStep.set(step, cells);
     }
@@ -112,17 +114,20 @@ export function planLoop(dots: Seat[], { steps, loop, density, fresh }: PlanOpti
       }
     }
 
-    // 3 and 4. Fill the voice cap: fresh taps, then everyone else, rotating fairly.
+    // 3 and 4. Fill the voice cap: fresh taps, then voice notes, then taps, rotating fairly.
     for (const [step, turn] of turns) {
       const cells = [...byStep.get(step)!.values()].sort((a, b) => a.row - b.row);
       const chosen: { cell: Cell; seen: number }[] = [];
       const tiers = [
         cells.filter((c) => c.fresh),
-        cells.filter((c) => !c.fresh),
+        cells.filter((c) => !c.fresh && c.voice),
+        cells.filter((c) => !c.fresh && !c.voice),
       ];
-      for (const tier of tiers) {
-        const slots = lane.maxVoices - chosen.length;
-        if (slots <= 0) break;
+      for (const [t, tier] of tiers.entries()) {
+        // Voice notes go before taps, but always leave one slot so taps are still heard.
+        const spare = t === 1 && tiers[2].length ? 1 : 0;
+        const slots = lane.maxVoices - chosen.length - spare;
+        if (slots <= 0) continue;
         tier.forEach((cell, i) => {
           const seen = rotation(tier.length, slots, i, turn);
           if (seen >= 0) chosen.push({ cell, seen });
@@ -147,6 +152,13 @@ export function planLoop(dots: Seat[], { steps, loop, density, fresh }: PlanOpti
         });
       }
     }
+  }
+  // A chord may play all three of its notes when there is room. On a full step it plays two,
+  // and which one sits out changes every loop.
+  for (const step of plan) {
+    if (step.length <= MAX_VOICES) continue;
+    const chord = step.filter((v) => v.lane === "pad");
+    step.splice(step.indexOf(chord[loop % chord.length]), 1);
   }
   return plan;
 }

@@ -11,6 +11,12 @@ import { LANES, type Dot, type Seat } from "./types";
 export function seat(dot: Dot, steps: number): Seat {
   const at = Math.min(dot.x, 1 - 1e-6) * steps;
   const step = Math.floor(at);
+  // A voice note always sings in the melody. Its height picks which melody note.
+  if (dot.clipId) {
+    const lead = LANES[2];
+    const note = Math.floor(Math.min(1 - dot.y, 1 - 1e-6) * lead.rows);
+    return { ...dot, step, row: lead.from + Math.max(0, note), lean: at - step };
+  }
   let up = Math.min(1 - dot.y, 1 - 1e-6);
   let row = 0;
   for (const lane of LANES) {

@@ -16,7 +16,7 @@ const mod12 = (n: number) => ((n % 12) + 12) % 12;
 export const clashes = (lo: number, hi: number) => mod12(hi - lo) === 1;
 
 /** Lowest MIDI note of each layer. Registers are stacked so they do not overlap. */
-const FLOOR = { bass: 31, pad: 55, lead: 69, sparkle: 84 };
+const FLOOR = { bass: 31, pad: 55, lead: 69, sparkle: 81 };
 
 /** First note with pitch class `pc` at or above `floor`. */
 const atOrAbove = (pc: number, floor: number) => floor + mod12(pc - floor);

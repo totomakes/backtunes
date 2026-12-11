@@ -8,6 +8,7 @@ import { Field } from "@/board/Field";
 import { explain, joinRoom, loadDots, playerColor, roomTopic, type Room, type Snapshot } from "@/lib/room";
 import { db, ensureUser } from "@/lib/supabase";
 import { useMyDots } from "@/lib/useMyDots";
+import { useVoiceNote } from "@/lib/useVoiceNote";
 
 const HEARTBEAT_MS = 40_000;
 
@@ -18,6 +19,7 @@ export function Phone({ code }: { code: string }) {
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { mine, setMine, add, remove, note, lastTap } = useMyDots(room?.id, me?.id);
+  const voice = useVoiceNote(room?.id, me?.id);
   const clock = useRef<{ phase: number; lap: number; at: number } | null>(null);
 
   useEffect(() => {
@@ -70,6 +72,11 @@ export function Phone({ code }: { code: string }) {
     [crowd, mine],
   );
 
+  const tap = (x: number, y: number) => {
+    const clip = voice.take();
+    void add(x, y, clip);
+  };
+
   if (error) {
     return (
       <main className="grid min-h-dvh place-content-center gap-5 p-6 text-center">
@@ -87,7 +94,7 @@ export function Phone({ code }: { code: string }) {
         <h1 className="font-bold">Player {me.number}</h1>
         <p className="ml-auto text-muted">{vibeOf(snap?.v ?? room.vibe).name}{snap && `, ${snap.n} here`}</p>
       </header>
-      <Field className="min-h-0 w-full flex-1" dots={others} mine={mine} beam={beam} onTap={add} onTapDot={remove}
+      <Field className="min-h-0 w-full flex-1" dots={others} mine={mine} beam={beam} onTap={tap} onTapDot={voice.state === "ready" ? undefined : remove}
         label={`Open field. You have ${mine.length} of ${MAX_DOTS} dots. Tap anywhere to add one.`} />
       <footer className="p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
         <div className="flex items-center gap-1.5" aria-hidden>
@@ -95,8 +102,15 @@ export function Phone({ code }: { code: string }) {
             <span key={i} className={`h-2 flex-1 rounded-full ${i < mine.length ? "bg-cream" : "bg-line"}`} />
           ))}
         </div>
+        <div className="mt-3 flex gap-2">
+          <button className={`btn flex-1 ${voice.state === "recording" ? "btn-live" : ""}`} disabled={voice.state === "working"}
+            onClick={voice.state === "recording" ? voice.stop : voice.record}>
+            {{ idle: "Record your voice", recording: "Recording. Tap to stop", working: "Tuning your voice", ready: "Record again" }[voice.state]}
+          </button>
+          {voice.state === "ready" && <button className="btn" onClick={voice.discard}>Discard</button>}
+        </div>
         <p className="mt-3 min-h-10 text-sm text-muted" role="status">
-          {note || (mine.length === 0 ? "Tap anywhere. Left to right is time, low to high is pitch. Stack dots for a chord."
+          {voice.state === "ready" ? <strong className="text-cream">Now tap the field to place your voice.</strong> : voice.note || note || (mine.length === 0 ? "Tap anywhere. Left to right is time, low to high is pitch. Stack dots for a chord."
             : `${mine.length} of ${MAX_DOTS} dots. Tap one of yours to remove it.`)}
         </p>
       </footer>

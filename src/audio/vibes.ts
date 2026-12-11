@@ -43,7 +43,7 @@ export const VIBES: Record<VibeId, Vibe> = {
     id: "house",
     name: "Euphoric House",
     blurb: "Big chords, steady kick",
-    bpm: 124,
+    bpm: 120,
     pentatonic: [D, F, G, A, C],
     chords: [
       { name: "Dm9", bass: [D, A], pad: [F, A, C] },

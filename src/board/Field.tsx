@@ -168,6 +168,13 @@ export function Field(props: FieldProps) {
         g.beginPath();
         g.arc(x, y, size, 0, TURN);
         g.fill();
+        if (d.clipId) {
+          // Voice notes have an open centre.
+          g.fillStyle = "#0e1513";
+          g.beginPath();
+          g.arc(x, y, size * 0.45, 0, TURN);
+          g.fill();
+        }
         if (own) {
           g.strokeStyle = `rgb(${CREAM})`;
           g.lineWidth = 2;

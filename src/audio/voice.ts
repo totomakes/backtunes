@@ -3,7 +3,7 @@
  * Runs on the phone before upload. Everything here works on mono samples at VOICE_RATE.
  */
 
-export const VOICE_RATE = 22050;
+export const VOICE_RATE = 16000;
 export const MAX_VOICE_SECONDS = 2.2;
 const SILENCE_RMS = 0.015;
 const PEAK = 0.85;

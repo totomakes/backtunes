@@ -88,6 +88,9 @@ export function useStage(code: string) {
     if (!room) return;
     setDots([]);
     await db().rpc("clear_board", { room: room.id });
+    // Delete the recordings too, not just the dots that played them.
+    const { data } = await db().from("clips").select("storage_path").eq("room_id", room.id);
+    if (data?.length) await db().storage.from("voice-clips").remove(data.map((c) => c.storage_path));
   }, [room]);
 
   return { room, userId, dots, people, error, online, setGenre, clear };

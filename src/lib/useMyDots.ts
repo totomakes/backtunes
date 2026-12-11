@@ -13,15 +13,15 @@ export function useMyDots(roomId: string | undefined, userId: string | undefined
   const [note, setNote] = useState("");
   const lastTap = useRef(0);
 
-  const add = useCallback(async (x: number, y: number) => {
+  const add = useCallback(async (x: number, y: number, clipId?: string) => {
     if (!roomId || !userId || Date.now() - lastTap.current < TAP_GAP_MS) return;
     lastTap.current = Date.now();
-    const dot: Dot = { id: crypto.randomUUID(), userId, x, y };
+    const dot: Dot = { id: crypto.randomUUID(), userId, x, y, clipId };
     setMine((m) => {
       setNote(m.length >= MAX_DOTS ? "Your oldest dot moved here." : "");
       return [...m, dot].slice(-MAX_DOTS);
     });
-    const { error } = await db().from("dots").insert({ id: dot.id, room_id: roomId, x, y });
+    const { error } = await db().from("dots").insert({ id: dot.id, room_id: roomId, x, y, clip_id: clipId ?? null });
     if (error) {
       setMine((m) => m.filter((d) => d.id !== dot.id));
       setNote(FAILED);
