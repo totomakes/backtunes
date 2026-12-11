@@ -182,7 +182,7 @@ export function Room() {
           <span className="btn btn-main pointer-events-none min-h-16 px-10 text-xl">Tap to join the music</span>
         </button>
       )}
-      {inviting && <InviteSheet link={link} tick={tick} onClose={closeInvite} />}
+      {inviting && <InviteSheet link={link} tick={tick} dots={placed} onClose={closeInvite} />}
       <input ref={picker} type="file" accept="audio/*" multiple hidden onChange={(e) => { setMore(false); void samples.addFiles([...(e.target.files ?? [])]); e.target.value = ""; }} />
 
       <header className="flex items-center gap-3 px-3 pt-2 md:hidden">
@@ -192,7 +192,7 @@ export function Room() {
           <p className="truncate text-sm text-muted">{state.people} here, {placed} {placed === 1 ? "dot" : "dots"}</p>
         </div>
         {/* Stands on the edge of the field. */}
-        <Dancer tick={tick} className="ml-auto w-14 shrink-0 self-end" />
+        <Dancer tick={tick} dots={placed} className="ml-auto w-14 shrink-0 self-end" />
         <button className="btn shrink-0 px-4" onClick={() => setInviting(true)}>Invite</button>
       </header>
 
@@ -232,7 +232,7 @@ export function Room() {
       </div>
 
       <aside className="hidden min-h-0 flex-col justify-center-safe gap-4 overflow-y-auto p-6 md:flex">
-        <div className="shrink-0"><TigerQr link={link} tick={tick} /><CopyLink link={link} className="mt-3" /></div>
+        <div className="shrink-0"><TigerQr link={link} tick={tick} dots={placed} /><CopyLink link={link} className="mt-3" /></div>
         <div>
           <p className="text-[clamp(1.5rem,2.6vw,2.5rem)] leading-tight font-extrabold text-balance">Scan to play</p>
           <p className="mt-1">{count(state.people, "person", "people")}, {count(placed, "dot", "dots")}</p>

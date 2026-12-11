@@ -14,10 +14,10 @@ function Qr({ text, className }: { text: string; className?: string }) {
 }
 
 /** The tiger standing on the QR code. The small overlap puts its feet on the edge. */
-export function TigerQr({ link, tick, qrClass = "w-full" }: { link: string; tick: () => number | null; qrClass?: string }) {
+export function TigerQr({ link, tick, dots, qrClass = "w-full" }: { link: string; tick: () => number | null; dots?: number; qrClass?: string }) {
   return (
     <>
-      <Dancer tick={tick} className="pointer-events-none relative mx-auto -mb-1 w-16 md:-mb-[3%] md:w-3/5" />
+      <Dancer tick={tick} dots={dots} className="pointer-events-none relative mx-auto -mb-1 w-16 md:-mb-[3%] md:w-3/5" />
       {link && <Qr text={link} className={`aspect-square rounded-2xl ${qrClass}`} />}
     </>
   );
@@ -50,7 +50,7 @@ function ShareButton({ link, className }: { link: string; className?: string }) 
 }
 
 /** Full-screen on a phone, to hold up for someone else to scan. */
-export function InviteSheet({ link, tick, onClose }: { link: string; tick: () => number | null; onClose: () => void }) {
+export function InviteSheet({ link, tick, dots, onClose }: { link: string; tick: () => number | null; dots?: number; onClose: () => void }) {
   useEffect(() => {
     const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", key);
@@ -58,7 +58,7 @@ export function InviteSheet({ link, tick, onClose }: { link: string; tick: () =>
   }, [onClose]);
   return (
     <section role="dialog" aria-modal="true" aria-label="Invite people" className="absolute inset-0 z-10 flex flex-col items-center justify-center-safe gap-4 overflow-y-auto bg-ink p-6 text-center">
-      <div className="w-[min(70vw,45dvh)] shrink-0"><TigerQr link={link} tick={tick} /></div>
+      <div className="w-[min(70vw,45dvh)] shrink-0"><TigerQr link={link} tick={tick} dots={dots} /></div>
       <CopyLink link={link} className="w-full max-w-sm" />
       <p className="text-2xl font-extrabold">Scan to play</p>
       <div className="flex w-full max-w-sm gap-2">

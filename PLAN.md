@@ -443,6 +443,10 @@ time is short.
   sends `fading`: the next 5 due within 15 s, which screens dim over 12 s. Below 25 nothing goes, so the music never
   stops. The full-room rule (150, thinning to 50) stays as a safety net on top.
 
+- **The tiger gets excited.** It always changes pose on each eighth note of the song clock, so it follows every
+  genre's tempo. Past 70 dots it moves every 16th, then skips 2 and 3 poses a 16th as the room nears 150, and hops
+  on each beat higher the busier it is, leaning side to side (`Dancer.tsx`, tested in `Dancer.test.ts`).
+
 ## 11. Known limits
 
 - Not tested with 70 real connections. Supabase Free allows 200 connections and 100 live messages per
