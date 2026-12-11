@@ -374,8 +374,9 @@ time is short.
   link that makes another device a host.
 - **An open room always plays.** The Stage starts its sound by itself. The host has no stop or mute button.
   If the browser wants a tap, the song keeps its own clock, so phones go on playing.
-- **A room holds 500 dots, shared by the people in it** (500 divided by the people here; `shared_dots.sql`). It used to be
-  10 each at most, which left a small room nearly empty. At 500 the Stage removes the oldest,
+- **A room holds 150 dots, shared by the people in it** (150 divided by the people here; `room_150.sql`, which
+  replaced 500: past about 100 dots the canvas stopped being readable). The size is `private.room_dots()`. It used to be
+  10 each at most, which left a small room nearly empty. At 150 the room removes the oldest,
   15 a second, until 50 are left: everyone's newest first. Dots placed meanwhile stay. Each new dot then replaces
   the longest-living of those 50, so everyone gets a turn, and the room grows again once they are all replaced.
   The rules live in the database (`full_room.sql`); `src/lib/fullRoom.ts` repeats them for the pretend crowd.
@@ -421,7 +422,9 @@ time is short.
   change were promised to stay private, so others still hear those as plain notes.
 - **Anyone can record** a 1-minute loop. The full take was dropped from the screen; the engine can still make one. It stays on their device; nothing is uploaded.
 
-- **Draw a melody.** Dragging across empty canvas lays a trail of dots, evenly spaced along the stroke (up to 32 per
+- **Draw a melody.** With a mouse, dragging across empty canvas lays a trail of dots at once. On a touch screen the
+  finger must rest for 350 ms first (the first dot appears, phones that can buzz do), because new players slid their
+  finger to aim and drew lines by accident; a quick slide still aims one dot. Dots are evenly spaced (up to 16 per
   stroke, and never more than your share). A short tap still adds one dot; dragging your own dot still moves it.
   Announcements to the room are grouped every 400 ms, so a stroke sends one message, not one per dot.
 - **Supabase console.** Always on: one line at the foot of the canvas types out each request behind a blinking
@@ -430,6 +433,9 @@ time is short.
   what changed in the room. Other people's requests cannot be shown without a secret key, so their actions appear as
   room changes. No headers, tokens or query strings are kept. Response sizes are measured only while it is open.
 - **Dots meter labelled.** The bar under the vote row now reads "Your dots N/limit".
+
+- **Clear my dots.** Removes all of your own dots (recorded sounds too) after a second tap within 4 seconds. Next to
+  Clear all on computers, in More on phones. Clear all still needs half the room.
 
 ## 11. Known limits
 

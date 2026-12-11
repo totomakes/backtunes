@@ -49,7 +49,7 @@ begin
 
   j := room_state(r);
   perform pg_temp.t('five people need three votes', (j->>'people')::int = 5 and (j->>'need')::int = 3, j::text);
-  perform pg_temp.t('and share 500 dots, 100 each', (j->>'limit')::int = 100, j::text);
+  perform pg_temp.t('and share 150 dots, 30 each', (j->>'limit')::int = 30, j::text);
   perform pg_temp.be(1); j := vote(r, 'cumbia');
   perform pg_temp.t('one vote shows and changes nothing', j->'votes'->>'cumbia' = '1' and j->'song'->>'vibe' = 'house' and j->'mine' ? 'cumbia', j::text);
   j := vote(r, 'cumbia');
@@ -105,14 +105,14 @@ begin
   delete from dots;
   for i in 1..50 loop perform pg_temp.be(i); perform join_room('x'); end loop;
   for k in 1..12 loop insert into dots(room_id,user_id,x,y) values (r, md5('u2')::uuid, .5, .5); end loop;
-  perform pg_temp.t('12 taps leave 10 dots', (select count(*) = 10 from dots));
+  perform pg_temp.t('with 50 people, 12 taps leave 3 dots', (select count(*) = 3 from dots));
   <<fill>> for k in 1..10 loop for i in 1..50 loop
     insert into dots(room_id,user_id,x,y) values (r, md5('u'||i)::uuid, random(), random());
     exit fill when (select thinning from rooms where id = r);
   end loop; end loop;
-  perform pg_temp.t('thinning starts at 500 dots', (select count(*) = 500 from dots));
+  perform pg_temp.t('thinning starts at 150 dots', (select count(*) = 150 from dots));
   perform room_state(r); select count(*) into n from dots; perform room_state(r); select count(*) into m from dots;
-  perform pg_temp.t('thins 15 at a time, however many people look', n = 485 and m = 485, n || ' ' || m);
+  perform pg_temp.t('thins 15 at a time, however many people look', n = 135 and m = 135, n || ' ' || m);
   for k in 1..60 loop update rooms set thinned_at = now() - interval '1.1 seconds' where id = r; perform room_state(r); end loop;
   perform pg_temp.t('and stops at 50', (select count(*) = 50 from dots) and not (select thinning from rooms where id = r), (select count(*)::text from dots));
 end $$;

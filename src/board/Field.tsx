@@ -11,7 +11,11 @@ const TURN = Math.PI * 2;
 /** How long a removed dot takes to disappear. */
 const FADE_MS = 1500;
 /** Most dots one stroke can lay. */
-const TRAIL_MAX = 32;
+const TRAIL_MAX = 16;
+/** On a touch screen a line starts only after the finger rests this long, so a sloppy tap or a slide to aim stays one dot. */
+const HOLD_MS = 350;
+/** Moving further than this before the hold is up makes it an aim instead. */
+const HOLD_SLOP = 10;
 /** Colour by height, blended so the zones melt into each other. `up` is 0 at the bottom. */
 const STOPS: [number, number[]][] = [[0, [92, 141, 255]], [0.14, [92, 141, 255]], [0.33, [53, 199, 159]], [0.61, [255, 127, 80]], [0.9, [255, 216, 100]], [1.01, [255, 226, 140]]];
 const colorAt = (up: number) => {
@@ -267,7 +271,15 @@ export function Field(props: FieldProps) {
     return () => cancelAnimationFrame(frame);
   }, []);
 
-  const drag = useRef<{ dot: Dot | null; x: number; y: number; moving: boolean; trail?: { x: number; y: number; n: number } } | null>(null);
+  const drag = useRef<{
+    dot: Dot | null; x: number; y: number; moving: boolean;
+    trail?: { x: number; y: number; n: number };
+    /** Touch only: waiting for the finger to rest before a line may start. */
+    hold?: ReturnType<typeof setTimeout>;
+    touch: boolean;
+  } | null>(null);
+  // A pending hold must not fire after the finger is gone or the board is gone.
+  useEffect(() => () => clearTimeout(drag.current?.hold), []);
   const at = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const box = e.currentTarget.getBoundingClientRect();
     const clamp = (v: number) => Math.min(1, Math.max(0, v));
@@ -282,14 +294,35 @@ export function Field(props: FieldProps) {
     const near = (props.mine ?? []).filter((d) => gap(d) < (d.clipId ? 26 : 16)).sort((a, b) => Number(!!b.clipId) - Number(!!a.clipId) || gap(a) - gap(b))[0];
     props.onCursor?.(x, y);
     // On empty space, aim first: the dot lands where the finger lifts.
-    drag.current = { dot: near ?? null, x: e.clientX, y: e.clientY, moving: false };
+    const touch = e.pointerType !== "mouse";
+    const d: NonNullable<typeof drag.current> = { dot: near ?? null, x: e.clientX, y: e.clientY, moving: false, touch };
+    if (touch && !near && props.onDraw) {
+      // Resting the finger starts a line right there: the first dot appears, and phones that can buzz do.
+      d.hold = setTimeout(() => {
+        const el = canvas.current;
+        if (drag.current !== d || !el) return;
+        d.hold = undefined;
+        const box = el.getBoundingClientRect();
+        d.trail = { x: d.x, y: d.y, n: 1 };
+        props.onDraw?.(Math.min(1, Math.max(0, (d.x - box.left) / box.width)), Math.min(1, Math.max(0, (d.y - box.top) / box.height)));
+        navigator.vibrate?.(12);
+      }, HOLD_MS);
+    }
+    drag.current = d;
     e.currentTarget.setPointerCapture(e.pointerId);
   };
   const slide = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!e.isPrimary) return;
     props.onCursor?.(at(e).x, at(e).y);
     const d = drag.current;
-    if (d && !d.dot && props.onDraw) return draw(e, d);
+    if (d && !d.dot && props.onDraw) {
+      if (d.touch && !d.trail) {
+        // Moving before the hold is up: this is a slide to aim one dot, not a line.
+        if (d.hold && Math.hypot(e.clientX - d.x, e.clientY - d.y) > HOLD_SLOP) { clearTimeout(d.hold); d.hold = undefined; }
+        return;
+      }
+      return draw(e, d);
+    }
     if (!d?.dot) return;
     d.moving ||= Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6;
     if (d.moving) props.onMove?.(d.dot, at(e).x, at(e).y, false);
@@ -319,6 +352,7 @@ export function Field(props: FieldProps) {
   const up = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const d = drag.current;
     if (!d || !e.isPrimary) return;
+    clearTimeout(d.hold);
     drag.current = null;
     if (!d.dot) {
       if (e.type === "pointerup" && !d.trail) props.onTap?.(at(e).x, at(e).y);

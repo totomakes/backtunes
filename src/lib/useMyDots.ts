@@ -59,6 +59,20 @@ export function useMyDots(announce: () => void) {
     setNote(FAILED);
   }, [announce]);
 
+  /** Removes all of this person's dots at once. Only theirs: the database allows nothing else. */
+  const removeAll = useCallback(async (gone: Dot[]) => {
+    if (!gone.length) return;
+    const ids = new Set(gone.map((d) => d.id));
+    setMine((m) => m.filter((d) => !ids.has(d.id)));
+    const now = Date.now();
+    for (const d of gone) touched.current.set(d.id, now);
+    const { error } = await db().from("dots").delete().in("id", gone.map((d) => d.id));
+    if (!error) { setNote(`Your ${gone.length === 1 ? "dot is" : `${gone.length} dots are`} gone.`); return announce(); }
+    for (const d of gone) touched.current.delete(d.id);
+    setMine((m) => [...gone, ...m.filter((d) => !ids.has(d.id))]);
+    setNote(FAILED);
+  }, [announce]);
+
   /** Called for every drag movement, and once more with `done` when the finger lifts. */
   const saved = useRef(0);
   const move = useCallback(async (dot: Dot, x: number, y: number, done: boolean) => {
@@ -87,5 +101,5 @@ export function useMyDots(announce: () => void) {
   /** The canvas was cleared for everyone. */
   const forget = useCallback(() => { touched.current.clear(); setMine([]); }, []);
 
-  return { mine, forget, add, remove, move, sync, note, setNote };
+  return { mine, forget, add, remove, removeAll, move, sync, note, setNote };
 }

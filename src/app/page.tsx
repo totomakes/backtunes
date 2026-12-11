@@ -14,7 +14,7 @@ const demo: Dot[] = Array.from({ length: 60 }, (_, i) => ({ id: `demo-${i}`, use
 
 const STEPS = [
   { title: "Join", text: "Scan the QR code at the event, or join here. Everyone plays in the same room. No account and nothing to install." },
-  { title: "Tap", text: "Put a dot anywhere. Left to right is when it plays, low to high is its pitch. The room holds 500 dots, shared by everyone in it, and you can drag yours around." },
+  { title: "Tap", text: "Put a dot anywhere. Left to right is when it plays, low to high is its pitch. The room holds 150 dots, shared by everyone in it, and you can drag yours around." },
   { title: "Sing", text: "Record two seconds of your voice. It gets tuned to the music and lands on the canvas, where everyone hears it." },
   { title: "Decide", text: "Nobody is in charge. Vote for a genre, and when half the room agrees, the music morphs into it. Clearing the canvas works the same way." },
 ];
@@ -22,7 +22,7 @@ const STEPS = [
 const SUPABASE = [
   { tool: "Auth", text: "Anonymous sign-in. You scan, you're in, and your dots are still yours if you reload." },
   { tool: "Realtime", text: "Private Broadcast channels carry everyone's live cursors and tell the room when something changed." },
-  { tool: "Postgres", text: "Holds the room, the dots and the clock of the song, so every device plays the same note at the same moment. A trigger splits the room's 500 dots between the people in it and replaces your oldest when you reach your share." },
+  { tool: "Postgres", text: "Holds the room, the dots and the clock of the song, so every device plays the same note at the same moment. A trigger splits the room's 150 dots between the people in it, replaces your oldest when you reach your share, and thins a full room back to 50." },
   { tool: "Row Level Security", text: "You can only move or remove your own dots, and nobody can change the room alone." },
   { tool: "Storage", text: "Keeps the sounds. Only people in the room can play them, and only while they are on the canvas." },
   { tool: "Database Functions", text: "Handle joining, count the votes, and show the live session on this page without signing in." },

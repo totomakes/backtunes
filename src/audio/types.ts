@@ -21,8 +21,8 @@ export interface Seat extends Dot {
 }
 
 export const STEPS_PER_BAR = 16;
-/** Dots in a full room. The people here share them, so 50 people get 10 each. */
-export const ROOM_DOTS = 500;
+/** Dots in a full room. The people here share them, so 5 people get 30 each. At this many the room thins to 50. */
+export const ROOM_DOTS = 150;
 /** Each person's share when the room is full of people. Used by the pretend crowd. */
 export const MAX_DOTS = 10;
 /** Most notes starting together, across all layers. */

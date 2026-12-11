@@ -33,8 +33,8 @@ There is one room, and everyone in it is equal. There is no host. The home page 
 2. A plain beat is always going, with no tune of its own: the melody comes from the room. Tap anywhere to add a dot, or drag across empty space to draw a melody: a line of dots follows your finger or mouse.
 3. Anyone can **record two seconds of their voice** or **add a sound file**. It is tuned to the music, lands on the
    field by itself, and everyone hears it. Your own dots can be dragged anywhere, and their height picks the note.
-4. The room holds **500 dots, split between the people in it**: alone you get all 500, three people get 166 each,
-   fifty get 10 each. Past your share, a new dot replaces your oldest, so nobody takes over. At **500 dots** the room thins out to 50 over half a minute, and then fills up again.
+4. The room holds **150 dots, split between the people in it**: alone you get all 150, three people get 50 each,
+   fifty get 3 each. Past your share, a new dot replaces your oldest, so nobody takes over. At **150 dots** the room thins out to 50 within a few seconds, so the music never stops, and then fills up again.
 5. **The room votes.** Vote for one of five genres and everyone sees the count. When half the people here want the same
    one, the music morphs into it. **Clear all** empties the canvas the same way.
 6. Anyone can **record** the room on their own device: a one-minute loop that repeats seamlessly.

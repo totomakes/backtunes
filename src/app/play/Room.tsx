@@ -34,6 +34,27 @@ const PHASES: Record<TakeProgress["phase"], string> = {
 const VOICE = { idle: "Record your voice", asking: "Allow the microphone", recording: "Recording. Tap to stop", working: "Tuning your voice" };
 const count = (n: number, one: string, many: string) => <><strong>{n}</strong> {n === 1 ? one : many}</>;
 
+/** Removes all of your own dots, after a second tap: your recorded sounds go too. */
+function ClearMine({ count, onClear }: { count: number; onClear: () => void }) {
+  const [sure, setSure] = useState(false);
+  useEffect(() => {
+    if (!sure) return;
+    const t = setTimeout(() => setSure(false), 4000);
+    return () => clearTimeout(t);
+  }, [sure]);
+  return (
+    <button className={`btn whitespace-nowrap ${sure ? "border-live text-live" : ""}`} disabled={!count}
+      onClick={() => { if (sure) { setSure(false); onClear(); } else setSure(true); }}>
+      {sure ? `Tap again: remove ${count}` : "Clear my dots"}
+    </button>
+  );
+}
+
+/** Whether the main pointer is a finger, for the hints. Phones need a hold before a line starts. */
+const COARSE = "(pointer: coarse)";
+const watchPointer = (change: () => void) => { const m = matchMedia(COARSE); m.addEventListener("change", change); return () => m.removeEventListener("change", change); };
+const isTouch = () => matchMedia(COARSE).matches;
+
 /** The one screen, the same for everybody. Nobody is the host: the room decides by vote. */
 export function Room() {
   const announcer = useRef<() => void>(() => {});
@@ -91,6 +112,7 @@ export function Room() {
 
   const [inviting, setInviting] = useState(false);
   const closeInvite = useCallback(() => setInviting(false), []);
+  const touch = useSyncExternalStore(watchPointer, isTouch, () => false);
   const [more, setMore] = useState(false);
   const [showConsole, setShowConsole] = useState(false);
   // The ` key opens and closes the console, except while typing.
@@ -130,7 +152,7 @@ export function Room() {
   const status = take ? <span className="font-semibold text-live">{PHASES[take.phase]}{take.phase !== "saving" && take.phase !== "waiting" && `, bar ${take.bar + 1} of ${take.bars}`}</span>
     : !online ? <span className="text-live">Reconnecting. The music keeps playing.</span>
       : voice.note || samples.note || (samples.busy && `Adding ${samples.busy}`) || listen.problem || my.note
-        || (mine.length === 0 ? "Tap anywhere, or drag to draw a melody. Left to right is time, low to high is pitch."
+        || (mine.length === 0 ? `Tap anywhere, or ${touch ? "hold a moment, then drag" : "drag"} to draw a melody. Left to right is time, low to high is pitch.`
           : `${mine.length} of ${limit} dots. Drag yours to move them, tap one to remove it.`);
 
   const voiceButton = (
@@ -146,6 +168,9 @@ export function Room() {
       <button className="btn whitespace-nowrap" disabled={!listen.on || voiceBusy} onClick={() => { listen.record("loop"); setMore(false); }}>Record 1-min loop</button>
   );
   const fileButton = <button className="btn whitespace-nowrap" disabled={!!samples.busy || voiceBusy} onClick={() => picker.current?.click()}>Add a sound file</button>;
+  const clearMine = (
+    <ClearMine count={mine.length} onClear={() => { setMore(false); void my.removeAll(mine); }} />
+  );
   const clearButton = <ClearVote poll={state} empty={!placed} onVote={() => void cast("clear")} />;
 
   return (
@@ -181,7 +206,7 @@ export function Room() {
         }}>
         <Field className="absolute inset-0 size-full" dots={shown} mine={mine} beam={beam} hits={listen.on ? listen.hits : undefined} energy={listen.energy}
           cursors={readCursors} onCursor={point} onTap={put} onDraw={drawn} onTapDot={my.remove} onMove={my.move}
-          label={`Open field with ${placed} dots. You have ${mine.length} of ${limit}. Tap anywhere to add one, or drag to draw a line of them.`} />
+          label={`Open field with ${placed} dots. You have ${mine.length} of ${limit}. Tap anywhere to add one, or ${touch ? "hold, then drag" : "drag"} to draw a line of them.`} />
         {dropping && <p className="pointer-events-none absolute inset-3 grid place-items-center rounded-3xl border-2 border-dashed border-cream bg-ink/70 text-xl font-bold">Drop your sound here</p>}
         <button onClick={listen.toggleMute} aria-pressed={listen.muted} aria-label={listen.muted ? "Turn sound on" : "Mute"}
           className="absolute right-3 top-3 grid size-12 cursor-pointer place-items-center rounded-full border border-line bg-ink/70 text-cream">
@@ -197,6 +222,7 @@ export function Room() {
               <Takes saved={listen.saved} />
               {!take && takeButtons}
               {fileButton}
+              {clearMine}
               {clearButton}
               <button className="btn btn-main" onClick={() => setMore(false)}>Close</button>
             </div>
@@ -238,7 +264,7 @@ export function Room() {
             ) : (
               <>
                 {voiceButton}
-                <div className="hidden md:contents">{fileButton}{takeButtons}{clearButton}</div>
+                <div className="hidden md:contents">{fileButton}{takeButtons}{clearMine}{clearButton}</div>
                 <button className="btn flex-col gap-0 leading-tight md:hidden" aria-expanded={more} onClick={() => setMore(!more)}>
                   More<Tally votes={state.votes.clear ?? 0} need={state.need}> clear</Tally>
                 </button>
