@@ -23,7 +23,7 @@ export const clashes = (lo: number, hi: number) => mod12(hi - lo) === 1;
 /**
  * Lowest MIDI note each layer may start on: 62, 208, 523 and 1976 Hz. Layers start within an
  * octave of it, which gives bass 60-180 Hz (its added octave note reaches 233), pads
- * 200-600 Hz, melody 500 Hz-2 kHz and sparkle from 2 kHz up.
+ * 200-600 Hz, melody 500 Hz-2 kHz (seven notes) and sparkle from 2 kHz up.
  */
 const FLOOR = { bass: 35, pad: 56, lead: 72, sparkle: 95 };
 
@@ -60,14 +60,15 @@ export function rowPitches(chord: Chord, scale: number[]): number[] {
   const [root, fifth] = stack(chord.bass, FLOOR.bass);
   const pad = stack(chord.pad, FLOOR.pad);
 
-  // The melody starts on the chord's root, or the first note above it, and stays clear of the pads.
-  const from = Math.max(atOrAbove(chord.top[0], FLOOR.lead), pad[2] + 1);
-  const lead = melodyPool(chord, scale).map((pc) => atOrAbove(pc, from))
-    .sort((a, b) => a - b).slice(0, LANES[2].rows);
+  // The melody starts on its lowest allowed note above the pads, so seven notes still fit under the sparkle.
+  const from = Math.max(FLOOR.lead, pad[2] + 1);
+  // Seven notes: the pool from there up, and on into the next octave, so a drawn line can carry a tune.
+  const pool = melodyPool(chord, scale).map((pc) => atOrAbove(pc, from)).sort((a, b) => a - b);
+  const lead = Array.from({ length: LANES[2].rows }, (_, i) => pool[i % pool.length] + 12 * Math.floor(i / pool.length));
 
   // A sparkle note that clashes drops a semitone, onto the very note it was fighting.
   const below = [root, fifth, ...pad, ...lead];
-  const sparkle = stack(chord.top, FLOOR.sparkle).map((m) => (below.some((u) => clashes(u, m)) ? m - 1 : m));
+  const sparkle = stack(chord.top, Math.max(FLOOR.sparkle, lead[lead.length - 1] + 1)).map((m) => (below.some((u) => clashes(u, m)) ? m - 1 : m));
   return [root, fifth, root + 12, ...pad, ...lead, ...sparkle];
 }
 

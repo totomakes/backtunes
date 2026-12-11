@@ -63,6 +63,8 @@ const SHIMMER: Patch = { oscs: [{ type: "triangle", ratio: 1 }], peak: 0.11, att
 const NO_PITCH_HZ = 220;
 /** Longest a voice note rings, so a crowd of them stays clear. */
 const CLIP_SECONDS = 1.8;
+/** Chord order in a breakdown: the second, third, second and fourth chord, then home. */
+const BREAKDOWN_CHORDS = [1, 2, 1, 3];
 
 /** Reverb impulse: two seconds of decaying stereo noise. Built in code, so nothing to download. */
 function impulse(seconds: number, decay: number): Tone.ToneAudioBuffer {
@@ -290,7 +292,7 @@ export class Engine {
   }
 
   private noteFor(clip: Clip, up: number, bar: number) {
-    return voiceNote(melodyPool(this.vibe.chords[bar % 4], this.vibe.scale), clip.singer.hz || NO_PITCH_HZ, up);
+    return voiceNote(melodyPool(this.vibe.chords[this.chordOf(bar)], this.vibe.scale), clip.singer.hz || NO_PITCH_HZ, up);
   }
 
   hasClip(id: string) {
@@ -418,7 +420,7 @@ export class Engine {
         this.drums.gain.rampTo(0, 0.05, time);
         const home = this.pitches[0];
         const kit = KITS[this.vibe.kit];
-        for (const row of [3, 4, 5]) playNote(this.ctx, this.lanes.pad, KITS.synth.pad, midiToHz(home[row]), 0.35, time, 0.25, 3.5);
+        for (const row of [3, 4, 5]) playNote(this.ctx, this.lanes.pad, KITS.ambient.pad, midiToHz(home[row]), 0.35, time, 0.25, 3.5);
         playNote(this.ctx, this.lanes.bass, kit.bass, midiToHz(home[0]), 0.35, time, 0.25, 4);
       } else if (into === closing + CLOSING_BARS) {
         this.openUp(time);
@@ -540,6 +542,12 @@ export class Engine {
     if (d.guiro) this.kit.guiro(d.guiro, time, step % 4 === 0);
     if (d.congaHigh) this.kit.congaHigh(d.congaHigh, time);
     if (d.congaLow) this.kit.congaLow(d.congaLow, time);
+    if (d.chuck) {
+      // The chord's three pad notes, short and soft, under whatever the crowd plays.
+      const chord = this.pitches[this.chordOf(bar)];
+      const kit = KITS[this.vibe.kit];
+      for (const row of [3, 4, 5]) playNote(this.ctx, this.lanes.pad, kit.pad, midiToHz(chord[row]), 0.42 * d.chuck * KIT_LEVEL[this.vibe.kit], time);
+    }
   }
 
   private playCrowd(voices: Voice[], step: number, bar: number, beat: number, sixteenth: number) {
@@ -548,7 +556,7 @@ export class Engine {
     for (const v of voices) {
       // Keep up to a quarter step of how people really tapped. Loose, never late. Bass stays tight.
       const time = beat + (v.lane === "bass" ? 0 : v.lean * 0.25 * sixteenth);
-      const hz = midiToHz(this.pitches[bar % 4][v.row]);
+      const hz = midiToHz(this.pitches[this.chordOf(bar)][v.row]);
       // Lean on the beat a little: a flat strength is what makes sequencers sound like machines.
       const gain = v.gain * (step % 4 === 0 ? 1 : step % 2 === 0 ? 0.9 : 0.8);
       const clip = v.clipId ? this.clips.get(v.clipId) : undefined;
@@ -564,10 +572,18 @@ export class Engine {
     }
   }
 
+  /**
+   * Which of the genre's four chords plays in a bar. A breakdown takes them in another order, starting
+   * away from home, so the music lifts there and lands back on the home chord with the beat.
+   */
+  private chordOf(bar: number) {
+    return (this.section.name === "breakdown" ? BREAKDOWN_CHORDS : [0, 1, 2, 3])[bar % 4];
+  }
+
   /** The note a clip plays in this bar, followed by its two harmony notes. */
   private choirFor(clip: Clip, up: number, bar: number): number[] {
     const midi = this.noteFor(clip, up, bar);
-    return [midi, ...harmonyFor(melodyPool(this.vibe.chords[bar % 4], this.vibe.scale), midi)];
+    return [midi, ...harmonyFor(melodyPool(this.vibe.chords[this.chordOf(bar)], this.vibe.scale), midi)];
   }
 
   private playClip(clip: Clip, choir: number[], up: number, gain: number, time: number) {

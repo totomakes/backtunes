@@ -43,3 +43,6 @@ body {
 @keyframes blink { 50% { opacity: 0; } }
 .caret { animation: blink 1s steps(1) infinite; }
 @media (prefers-reduced-motion: reduce) { .caret { animation: none; } }
+
+/* The first-visit guide: the dashed line seems to be drawn, over and over. */
+@keyframes guide-draw { to { stroke-dashoffset: -60; } }

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ROOM_DOTS, type Dot } from "@/audio/types";
+import type { DotChange } from "./room";
 import { db } from "./supabase";
 
 const TAP_GAP_MS = 120;
@@ -12,7 +13,7 @@ const SETTLE_MS = 3000;
 const FAILED = "That did not go through. Try again.";
 
 /** This person's dots. Shows each change at once, then saves it. */
-export function useMyDots(announce: () => void) {
+export function useMyDots(announce: (change?: DotChange) => void) {
   const [mine, setMine] = useState<Dot[]>([]);
   const [note, setNote] = useState("");
   // Messages make way for the hint after a while.
@@ -36,9 +37,12 @@ export function useMyDots(announce: () => void) {
       setNote(clipId ? "Your sound is in. Drag it anywhere." : m.length >= limit ? (trail ? `That is all ${limit} of your dots, so the start of your line made way.` : "Your oldest dot moved here.") : "");
       return [...m, dot].slice(-limit);
     });
+    // Told to the room at once, saved at the same time.
+    announce({ add: dot });
     const { error } = await db().from("dots").insert({ id: dot.id, room_id: roomId, x, y, clip_id: clipId ?? null });
     touched.current.set(dot.id, Date.now());
-    if (!error) return announce();
+    if (!error) return;
+    announce({ del: [dot.id] });
     setMine((m) => m.filter((d) => d.id !== dot.id));
     setNote(FAILED);
   }, [announce]);
@@ -53,8 +57,9 @@ export function useMyDots(announce: () => void) {
     setNote("");
     touched.current.set(dot.id, Date.now());
     setMine((m) => m.filter((d) => d.id !== dot.id));
+    announce({ del: [dot.id] });
     const { error } = await db().from("dots").delete().eq("id", dot.id);
-    if (!error) return announce();
+    if (!error) return;
     touched.current.delete(dot.id);
     setNote(FAILED);
   }, [announce]);
@@ -66,8 +71,9 @@ export function useMyDots(announce: () => void) {
     setMine((m) => m.filter((d) => !ids.has(d.id)));
     const now = Date.now();
     for (const d of gone) touched.current.set(d.id, now);
+    announce({ del: [...ids] });
     const { error } = await db().from("dots").delete().in("id", gone.map((d) => d.id));
-    if (!error) { setNote(`Your ${gone.length === 1 ? "dot is" : `${gone.length} dots are`} gone.`); return announce(); }
+    if (!error) { setNote(`Your ${gone.length === 1 ? "dot is" : `${gone.length} dots are`} gone.`); return; }
     for (const d of gone) touched.current.delete(d.id);
     setMine((m) => [...gone, ...m.filter((d) => !ids.has(d.id))]);
     setNote(FAILED);
@@ -80,12 +86,13 @@ export function useMyDots(announce: () => void) {
     lastTap.current = now;
     touched.current.set(dot.id, now);
     setMine((m) => m.map((d) => (d.id === dot.id ? { ...d, x, y } : d)));
+    // Others watch it slide along with the finger.
+    announce({ move: { id: dot.id, x, y } });
     if (!done && now - saved.current < DRAG_GAP_MS) return;
     saved.current = now;
     const { error } = await db().from("dots").update({ x, y }).eq("id", dot.id);
-    if (!done) return;
-    if (error) setNote(FAILED);
-    else announce();
+    if (done && error) setNote(FAILED);
+    else if (done) announce();
   }, [announce]);
 
   /** Takes over what the database says, except for dots touched here a moment ago. */

@@ -126,3 +126,17 @@ describe("added sounds", () => {
     expect(processSample(new Float32Array(SAMPLE_RATE))).toBeNull();
   });
 });
+
+describe("µ-law files", () => {
+  it("come back close to the original at half the size", async () => {
+    const tone = Float32Array.from({ length: 1600 }, (_, i) => 0.6 * Math.sin(i / 7));
+    const plain = await encodeWav([tone], 16000).arrayBuffer();
+    const small = await encodeWav([tone], 16000, true).arrayBuffer();
+    expect(small.byteLength - 44).toBe((plain.byteLength - 44) / 2);
+    const back = decodeWav(small);
+    expect(back.length).toBe(tone.length);
+    const worst = Math.max(...back.map((x, i) => Math.abs(x - tone[i])));
+    expect(worst).toBeLessThan(0.02);
+    expect(decodeWav(plain)[100]).toBeCloseTo(tone[100], 3);
+  });
+});

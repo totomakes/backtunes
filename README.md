@@ -78,15 +78,15 @@ allowed by a row level security policy or done by a function that checks first. 
 
 ### Supabase features used
 
-BackTunes uses four of the five Supabase features. Each line links to the details below.
+BackTunes uses all five Supabase features. Each line links to the details below.
 
 | Feature | Used for |
 | --- | --- |
 | **Database** (Postgres) | The whole game state and its rules: the room, players, every dot, recorded sounds and votes. The rules run inside Postgres as functions and triggers: each person's share of dots, the tide that clears old dots, genre and clear votes with their countdowns, and the song's shared clock. Row level security on every table decides who may read and change what. [Details](#the-tables) |
 | **Auth** | An anonymous account for every guest the moment the page opens (`signInAnonymously`), with no email or password. That id is the player: it owns their dots, sounds and votes, and every policy and function checks it. [Details](#signing-in) |
-| **Realtime** | A private Broadcast channel per room, open only to its players. It carries live cursors and the "something changed" ping that makes every screen fetch the new dots at once, so a dot placed on one phone appears on the others within a moment. [Details](#realtime) |
+| **Realtime** | A private Broadcast channel per room, open only to its players. It carries the dots themselves the moment someone taps, drags or removes one (so a dot shows on every other phone in a fraction of a second, before the database has even saved it), live cursors, and emoji reactions. [Details](#realtime) |
 | **Storage** | The private `voice-clips` bucket: recorded voice notes and added sound files. Each person uploads only to their own folder, and others can play a sound only while its dot is on the canvas. [Details](#storage) |
-| Edge Functions | Not used. Everything server-side runs in the database. |
+| **Edge Functions** | `sweep-sounds`, run every hour by `pg_cron`: it finds voice notes and sound files that no dot plays any more and removes them through the Storage API, so the bucket only holds sounds someone can hear. (`supabase/functions/sweep-sounds`) |
 
 ### Signing in
 

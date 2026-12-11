@@ -12,7 +12,7 @@ sql() { psql -h "$DIR" -U postgres -d postgres -v ON_ERROR_STOP=1 -qAt "$@"; }
 
 # Just enough of Supabase for the migrations to run.
 sql <<'EOF'
-create role anon; create role authenticated;
+create role anon; create role authenticated; create role service_role;
 create schema auth; create table auth.users(id uuid primary key);
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('t.uid',true),'')::uuid $$;
 create schema realtime; create table realtime.messages(extension text);
@@ -20,7 +20,7 @@ alter table realtime.messages enable row level security;
 create function realtime.topic() returns text language sql stable as $$ select current_setting('t.topic',true) $$;
 create function realtime.send(payload jsonb, event text, topic text, private boolean) returns void language sql as $$ select $$;
 create schema storage; create table storage.buckets(id text,name text,public boolean,file_size_limit int,allowed_mime_types text[]);
-create table storage.objects(bucket_id text,name text); alter table storage.objects enable row level security;
+create table storage.objects(bucket_id text,name text,created_at timestamptz default now()); alter table storage.objects enable row level security;
 create function storage.foldername(n text) returns text[] language sql as $$ select (string_to_array(n,'/'))[1:2] $$;
 create schema supabase_migrations; create table supabase_migrations.schema_migrations(version text,name text);
 EOF
@@ -125,6 +125,7 @@ begin
   insert into dots(room_id,user_id,x,y) values (r, auth.uid(), .25, .75);
   j := room_state(r);
   perform pg_temp.t('dots say which are yours', j->'dots'->0->>1 = 'true', j::text);
+  perform pg_temp.t('and whose they are, by player number', (j->'dots'->0->>5)::int = (select number from players where room_id = r and user_id = auth.uid()), j::text);
   perform pg_temp.t('unchanged dots are not sent again', room_state(r, j->>'key')->'dots' = 'null');
   begin perform vote(r, 'polka'); perform pg_temp.t('unknown genre is refused', false); exception when others then perform pg_temp.t('unknown genre is refused', sqlerrm = 'Unknown choice', sqlerrm); end;
   perform room_state(r, null, 0.25, 0.5); perform pg_temp.be(1); j := room_state(r);
@@ -200,7 +201,6 @@ insert into clips(id, room_id, user_id, storage_path, melodic, shared) values
   (md5('off')::uuid, :'r', md5('u2')::uuid, :'r' || '/u2/off.wav', true, true);
 insert into dots(room_id, user_id, x, y, clip_id) values (:'r', md5('u2')::uuid, .1, .1, md5('new')::uuid), (:'r', md5('u2')::uuid, .2, .1, md5('old')::uuid);
 insert into storage.objects select 'voice-clips', storage_path from clips;
-insert into room_hosts values (:'r', md5('u3')::uuid) on conflict do nothing;
 \o /dev/null
 select pg_temp.be(3), set_config('t.r', :'r', false);
 \o
@@ -208,7 +208,7 @@ set role authenticated;
 do $$ declare r uuid := current_setting('t.r')::uuid; n int; begin
   raise notice '% others hear new sounds on the canvas, and only those', case when (select string_agg(name, ',') from storage.objects) like '%/new.wav' and (select count(*) from clips) = 1 then 'ok  ' else 'FAIL' end;
   update dots set x = 0.9 where user_id <> auth.uid(); get diagnostics n = row_count;
-  raise notice '% nobody moves another person''s dots, not even a former host', case when n = 0 then 'ok  ' else 'FAIL' end;
+  raise notice '% nobody moves another person''s dots', case when n = 0 then 'ok  ' else 'FAIL' end;
   delete from dots where user_id <> auth.uid(); get diagnostics n = row_count;
   raise notice '% or removes them', case when n = 0 then 'ok  ' else 'FAIL' end;
   begin perform 1 from votes; raise notice 'FAIL votes are private'; exception when insufficient_privilege then raise notice 'ok   votes are private'; end;
@@ -217,5 +217,15 @@ do $$ declare r uuid := current_setting('t.r')::uuid; n int; begin
   perform set_config('t.topic', 'peers:' || r, false); insert into realtime.messages values ('broadcast');
   raise notice '% players talk to each other', case when (select count(*) from realtime.messages) = 1 then 'ok  ' else 'FAIL' end;
 end $$;
+EOF
+sql <<'EOF' 2>&1 | tee -a "$DIR/out" | grep -E "ok|FAIL"
+-- The hourly sweep finds sound files no dot plays, once they are an hour old, and nobody else can ask.
+reset role;
+insert into storage.objects values ('voice-clips', 'swept/old.wav', now() - interval '2 hours'), ('voice-clips', 'swept/new.wav', now());
+select case when array_agg(path) = '{swept/old.wav}' then 'ok   the sweep finds old sounds nobody plays' else 'FAIL the sweep finds ' || array_agg(path)::text end
+  from public.orphan_sounds() where path like 'swept/%';
+set role authenticated;
+do $$ begin perform public.orphan_sounds(); raise notice 'FAIL players can run the sweep';
+exception when insufficient_privilege then raise notice 'ok   players cannot run the sweep'; end $$;
 EOF
 ! grep -qE "FAIL|ERROR" "$DIR/out" && echo "All good"

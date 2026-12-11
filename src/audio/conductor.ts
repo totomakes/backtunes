@@ -67,5 +67,7 @@ export function drumsAt(vibe: Vibe, section: Section, bar: number, step: number,
     guiro: at(drums.guiro),
     congaHigh: rolling && drums.congaHigh ? roll : at(drums.congaHigh),
     congaLow: at(drums.congaLow),
+    // The organ drops out of a breakdown with the kick, so the drop lands harder.
+    chuck: section.kick ? at(drums.chuck) : 0,
   };
 }

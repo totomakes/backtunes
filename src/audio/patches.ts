@@ -1,5 +1,6 @@
 import * as Tone from "tone";
 import type { Lane } from "./types";
+import type { VibeId } from "./vibes";
 
 /**
  * MUSICAL REFACTOR: instruments and drum sounds ported from another model's document
@@ -22,12 +23,35 @@ export interface Patch {
   bell?: { depth: number; time: number };
 }
 
-export const KITS: Record<"synth" | "cumbia", Record<Lane, Patch>> = {
-  synth: {
+/** Each genre plays the dots on its own instruments, so a vote changes the sound, not just the tempo. */
+export const KITS: Record<VibeId, Record<Lane, Patch>> = {
+  // Acid bass, a piano stab for the chords, a bright saw lead, FM bells.
+  house: {
     bass: { oscs: [{ type: "sawtooth", ratio: 1 }], filter: { type: "lowpass", from: 520, to: 115, time: 0.28, q: 2.5 }, peak: 0.34, attack: 0.01, length: 0.38 },
-    pad: { oscs: [{ type: "triangle", ratio: 1 }, { type: "sine", ratio: 1.004 }], filter: { type: "lowpass", from: 1400 }, peak: 0.22, attack: 0.07, length: 0.85 },
-    lead: { oscs: [{ type: "sawtooth", ratio: 1 }], filter: { type: "lowpass", from: 2600, to: 580, time: 0.24, q: 3.2 }, peak: 0.23, attack: 0.008, length: 0.34 },
+    pad: { oscs: [{ type: "triangle", ratio: 1 }, { type: "sine", ratio: 2, level: 0.5 }, { type: "sine", ratio: 3, level: 0.2 }], filter: { type: "lowpass", from: 3200, to: 900, time: 0.3 }, peak: 0.24, attack: 0.004, length: 0.55 },
+    lead: { oscs: [{ type: "sawtooth", ratio: 1 }, { type: "sawtooth", ratio: 1.007 }], filter: { type: "lowpass", from: 3000, to: 700, time: 0.24, q: 3 }, peak: 0.18, attack: 0.008, length: 0.34 },
     sparkle: { oscs: [{ type: "sine", ratio: 1 }], bell: { depth: 0.6, time: 0.16 }, peak: 0.16, attack: 0.005, length: 0.28 },
+  },
+  // Driving filtered bass, wide detuned pads, a square lead with vibrato, a quick arpeggio pluck.
+  synthwave: {
+    bass: { oscs: [{ type: "sawtooth", ratio: 1 }, { type: "square", ratio: 0.5, level: 0.4 }], filter: { type: "lowpass", from: 900, to: 220, time: 0.18, q: 4 }, peak: 0.3, attack: 0.006, length: 0.3 },
+    pad: { oscs: [{ type: "sawtooth", ratio: 1 }, { type: "sawtooth", ratio: 1.008 }, { type: "sawtooth", ratio: 0.996 }], filter: { type: "lowpass", from: 1500, q: 0.8 }, peak: 0.13, attack: 0.12, length: 1.1 },
+    lead: { oscs: [{ type: "square", ratio: 1 }, { type: "sawtooth", ratio: 1.005 }], filter: { type: "lowpass", from: 2400, to: 1200, time: 0.3, q: 2 }, vibrato: { rate: 5, depth: 0.008 }, peak: 0.17, attack: 0.02, hold: 0.18, length: 0.42 },
+    sparkle: { oscs: [{ type: "sawtooth", ratio: 1 }], filter: { type: "lowpass", from: 5000, to: 1500, time: 0.08 }, peak: 0.12, attack: 0.003, length: 0.14 },
+  },
+  // Round upright bass, electric piano chords, a soft breathy lead, a music box on top.
+  lofi: {
+    bass: { oscs: [{ type: "sine", ratio: 1 }, { type: "triangle", ratio: 2, level: 0.3 }], filter: { type: "lowpass", from: 400, to: 180, time: 0.3 }, peak: 0.4, attack: 0.015, length: 0.45 },
+    pad: { oscs: [{ type: "sine", ratio: 1 }, { type: "sine", ratio: 2, level: 0.25 }], bell: { depth: 0.35, time: 0.35 }, filter: { type: "lowpass", from: 1600 }, peak: 0.24, attack: 0.01, length: 0.95 },
+    lead: { oscs: [{ type: "triangle", ratio: 1 }, { type: "sine", ratio: 2, level: 0.15 }], filter: { type: "lowpass", from: 1800, to: 1100, time: 0.3 }, vibrato: { rate: 4.2, depth: 0.006 }, peak: 0.24, attack: 0.025, length: 0.5 },
+    sparkle: { oscs: [{ type: "sine", ratio: 1 }], bell: { depth: 0.9, time: 0.08 }, peak: 0.12, attack: 0.003, length: 0.45 },
+  },
+  // Everything slow to rise and long to fade: a soft sub, wide pads, a flute-like lead, glass bells.
+  ambient: {
+    bass: { oscs: [{ type: "sine", ratio: 1 }], peak: 0.36, attack: 0.06, length: 0.9 },
+    pad: { oscs: [{ type: "triangle", ratio: 1 }, { type: "sine", ratio: 1.004 }], filter: { type: "lowpass", from: 1200 }, peak: 0.2, attack: 0.3, length: 1.8 },
+    lead: { oscs: [{ type: "sine", ratio: 1 }, { type: "triangle", ratio: 1, level: 0.4 }], vibrato: { rate: 3.5, depth: 0.005 }, peak: 0.22, attack: 0.06, length: 0.75 },
+    sparkle: { oscs: [{ type: "sine", ratio: 1 }], bell: { depth: 0.4, time: 0.5 }, peak: 0.12, attack: 0.01, length: 1.0 },
   },
   cumbia: {
     // Tumbado bass, organ montuno, sonidera accordion, marimba.
@@ -39,10 +63,10 @@ export const KITS: Record<"synth" | "cumbia", Record<Lane, Patch>> = {
 };
 
 /**
- * Cumbia's instruments are fuller than the synths and measured 3 dB louder in the chaos lab.
- * Turning them down together keeps their balance and stops the volume jumping between genres.
+ * Each kit's level, set in the chaos lab so every genre sits near -19.5 dB with 10 people tapping.
+ * Turning a kit down as a whole keeps its own balance and stops the volume jumping between genres.
  */
-export const KIT_LEVEL = { synth: 1, cumbia: 0.66 };
+export const KIT_LEVEL: Record<VibeId, number> = { house: 1.12, cumbia: 0.66, synthwave: 0.86, lofi: 1, ambient: 0.72 };
 
 const QUIET = 0.001;
 

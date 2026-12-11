@@ -1,4 +1,4 @@
-import { encodeWav } from "@/audio/voice";
+import { SAVE_MU_LAW, encodeWav } from "@/audio/voice";
 import { db } from "./supabase";
 
 /** Marks an added sound: a higher sample rate, and it may ring longer than a voice note. */
@@ -11,7 +11,7 @@ interface NewClip { samples: Float32Array; rate: number; sample?: boolean; hz?: 
 export async function saveClip(roomId: string, userId: string, { samples, rate, sample, hz = 0, melodic = false }: NewClip): Promise<string> {
   const id = crypto.randomUUID();
   const path = `${roomId}/${userId}/${id}${sample ? SAMPLE : ".wav"}`;
-  const up = await db().storage.from("voice-clips").upload(path, encodeWav([samples], rate), { contentType: "audio/wav" });
+  const up = await db().storage.from("voice-clips").upload(path, encodeWav([samples], rate, SAVE_MU_LAW && !sample), { contentType: "audio/wav" });
   if (up.error) throw up.error;
   const row = await db().from("clips").insert({ id, room_id: roomId, storage_path: path, hz, melodic });
   if (row.error) throw row.error;

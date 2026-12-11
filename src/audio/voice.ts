@@ -252,30 +252,64 @@ export function processSample(raw: Float32Array): Float32Array | null {
   return samples.length ? samples : null;
 }
 
-/** Reads the mono 16-bit WAV made by encodeWav, keeping its own sample rate. */
+/** µ-law, the telephone standard for voice: 8 bits a sample that sound like about 13, so half the size of 16-bit. */
+const BIAS = 0x84;
+function toMuLaw(x: number): number {
+  let n = Math.round(Math.max(-1, Math.min(1, x)) * 0x7fff);
+  const sign = n < 0 ? 0x80 : 0;
+  if (sign) n = -n;
+  n = Math.min(n + BIAS, 0x7fff);
+  let exp = 7;
+  for (let mask = 0x4000; !(n & mask) && exp > 0; mask >>= 1) exp--;
+  return ~(sign | (exp << 4) | ((n >> (exp + 3)) & 0x0f)) & 0xff;
+}
+function fromMuLaw(byte: number): number {
+  const u = ~byte & 0xff;
+  const exp = (u >> 4) & 0x07;
+  const n = ((((u & 0x0f) << 3) + BIAS) << exp) - BIAS;
+  return (u & 0x80 ? -n : n) / 0x8000;
+}
+
+/**
+ * Whether new recordings are saved as µ-law. Off until every phone in the room can read it: a phone
+ * on an older version would hear a µ-law file as noise. Reading it works either way.
+ */
+export const SAVE_MU_LAW = false;
+
+/** Reads the mono WAV made by encodeWav, 16-bit or µ-law, keeping its own sample rate. */
 export function decodeWav(data: ArrayBuffer): Float32Array {
   const v = new DataView(data);
+  if (v.getUint16(20, true) === 7) {
+    const out = new Float32Array(data.byteLength - 44);
+    for (let i = 0; i < out.length; i++) out[i] = fromMuLaw(v.getUint8(44 + i));
+    return out;
+  }
   const out = new Float32Array((data.byteLength - 44) >> 1);
   for (let i = 0; i < out.length; i++) out[i] = v.getInt16(44 + i * 2, true) / 0x8000;
   return out;
 }
 
-/** 16-bit PCM WAV. Every browser can decode it, so iPhone/Android format differences never reach the Stage. */
-export function encodeWav(channels: Float32Array[], rate: number): Blob {
+/**
+ * A WAV every browser can decode, so iPhone/Android format differences never reach anyone else.
+ * 16-bit PCM, or µ-law (`muLaw`) for voice notes, which halves the download.
+ */
+export function encodeWav(channels: Float32Array[], rate: number, muLaw = false): Blob {
   const frames = channels[0].length;
-  const bytes = frames * channels.length * 2;
+  const width = muLaw ? 1 : 2;
+  const bytes = frames * channels.length * width;
   const v = new DataView(new ArrayBuffer(44 + bytes));
   const text = (o: number, s: string) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
   text(0, "RIFF"); v.setUint32(4, 36 + bytes, true); text(8, "WAVEfmt ");
-  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, channels.length, true);
-  v.setUint32(24, rate, true); v.setUint32(28, rate * channels.length * 2, true);
-  v.setUint16(32, channels.length * 2, true); v.setUint16(34, 16, true);
+  v.setUint32(16, 16, true); v.setUint16(20, muLaw ? 7 : 1, true); v.setUint16(22, channels.length, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate * channels.length * width, true);
+  v.setUint16(32, channels.length * width, true); v.setUint16(34, width * 8, true);
   text(36, "data"); v.setUint32(40, bytes, true);
   let o = 44;
   for (let i = 0; i < frames; i++) {
     for (const ch of channels) {
-      v.setInt16(o, Math.max(-1, Math.min(1, ch[i])) * 0x7fff, true);
-      o += 2;
+      if (muLaw) v.setUint8(o, toMuLaw(ch[i]));
+      else v.setInt16(o, Math.max(-1, Math.min(1, ch[i])) * 0x7fff, true);
+      o += width;
     }
   }
   return new Blob([v], { type: "audio/wav" });

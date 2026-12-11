@@ -16,13 +16,17 @@ import { Console, ConsoleLine } from "@/components/Console";
 import { Dancer } from "@/components/Dancer";
 import { CopyLink, InviteSheet, TigerQr } from "@/components/Invite";
 import { HomeLogo } from "@/components/Logo";
+import { DropCountdown } from "@/components/Moments";
+import { Guide } from "@/components/Guide";
+import { ReactButton, ReactionLayer } from "@/components/Reactions";
 import { Takes } from "@/components/Takes";
-import { playerColor } from "@/lib/room";
+import { playerColor, type DotChange } from "@/lib/room";
 import { useListen } from "@/lib/useListen";
 import { useMyDots } from "@/lib/useMyDots";
-import { useRoom } from "@/lib/useRoom";
+import { REACTIONS, useRoom } from "@/lib/useRoom";
 import { useSamples } from "@/lib/useSamples";
 import { useVoiceNote } from "@/lib/useVoiceNote";
+import { useWakeLock } from "@/lib/useWakeLock";
 
 const PHASES: Record<TakeProgress["phase"], string> = {
   waiting: "Recording starts on the next bar",
@@ -60,12 +64,15 @@ const NARROW = "(max-width: 767.98px)";
 const watchWidth = (change: () => void) => { const m = matchMedia(NARROW); m.addEventListener("change", change); return () => m.removeEventListener("change", change); };
 const isNarrow = () => matchMedia(NARROW).matches;
 
+/** A tiny tap felt in the hand when a dot lands. Android only: iPhones ignore it. */
+const buzz = (ms = 8) => { try { navigator.vibrate?.(ms); } catch { /* not allowed here */ } };
+
 /** The one screen, the same for everybody. Nobody is the host: the room decides by vote. */
 export function Room() {
-  const announcer = useRef<() => void>(() => {});
-  const my = useMyDots(useCallback(() => announcer.current(), []));
+  const announcer = useRef<(change?: DotChange) => void>(() => {});
+  const my = useMyDots(useCallback((change?: DotChange) => announcer.current(change), []));
   const { mine, setNote, forget } = my;
-  const { room, me, state, others, error, online, now, songTick, announce, vote, point, readCursors } = useRoom(my.sync);
+  const { room, me, state, others, error, online, now, songTick, announce, vote, point, readCursors, react, onReaction } = useRoom(my.sync);
   useEffect(() => { announcer.current = announce; }, [announce]);
   const limit = state?.limit ?? MAX_DOTS;
   const song = state?.song;
@@ -77,6 +84,8 @@ export function Room() {
   const leaving = useMemo(() => new Set(state?.fading ?? []), [state?.fading]);
   const listen = useListen(song, songTick, everyone);
   const { position } = listen;
+  // The music stops if the phone sleeps, so the screen stays on while it plays.
+  useWakeLock(listen.on);
   const tick = useCallback(() => position() ?? songTick(), [position, songTick]);
   const beam = useCallback(() => { const t = tick(); return t === null ? null : phaseAt(t); }, [tick]);
 
@@ -108,8 +117,8 @@ export function Room() {
   // melody, claps and beatbox to the sparkle. From there it can be dragged anywhere.
   const roomId = room?.id;
   const { add } = my;
-  const put = useCallback((x: number, y: number, clip?: string) => { if (roomId) void add(roomId, limit, x, y, clip); }, [add, roomId, limit]);
-  const drawn = useCallback((x: number, y: number) => { if (roomId) void add(roomId, limit, x, y, undefined, true); }, [add, roomId, limit]);
+  const put = useCallback((x: number, y: number, clip?: string) => { if (roomId) { buzz(); void add(roomId, limit, x, y, clip); } }, [add, roomId, limit]);
+  const drawn = useCallback((x: number, y: number) => { if (roomId) { buzz(4); void add(roomId, limit, x, y, undefined, true); } }, [add, roomId, limit]);
   const ahead = useCallback(() => Math.min(0.95, Math.max(0.05, ((beam() ?? Math.random()) + 0.15) % 1)), [beam]);
   const voice = useVoiceNote(roomId, me?.id, (clip, melodic) => put(ahead(), melodic ? 0.34 + Math.random() * 0.16 : 0.14, clip));
   const samples = useSamples(roomId, me?.id, useCallback((clip, at) => put(at?.x ?? ahead(), at?.y ?? 0.34 + Math.random() * 0.16, clip), [put, ahead]));
@@ -199,8 +208,10 @@ export function Room() {
           <h1 className="text-sm font-bold whitespace-nowrap">Player {me.number}</h1>
           <p className="truncate text-xs text-muted">{state.people} here, {placed} {placed === 1 ? "dot" : "dots"}</p>
         </div>
-        {/* Stands on the edge of the field. */}
-        <Dancer tick={tick} dots={placed} className="-mb-1 ml-auto w-11 shrink-0 self-end" />
+        {/* Stands on the top edge of the field, feet a little over it, so it can be big without making the bar taller. */}
+        <div className="relative ml-auto h-11 w-16 shrink-0 self-end">
+          <Dancer tick={tick} dots={placed} className="pointer-events-none absolute inset-x-0 -bottom-4 z-10 drop-shadow-[0_2px_6px_rgb(0_0_0/0.5)]" />
+        </div>
         <button className="btn shrink-0 px-4 text-sm" onClick={() => setInviting(true)}>Invite</button>
         <HomeLogo className="relative z-30 -ml-1" />
       </header>
@@ -217,6 +228,9 @@ export function Room() {
         <Field className="absolute inset-0 size-full" dots={shown} mine={mine} leaving={leaving} beam={beam} hits={listen.on ? listen.hits : undefined} energy={listen.energy}
           cursors={readCursors} onCursor={point} onTap={put} onDraw={drawn} onTapDot={my.remove} onMove={my.move}
           label={`Open field with ${placed} dots. You have ${mine.length} of ${limit}. Tap anywhere to add one, or ${touch ? "hold, then drag" : "drag"} to draw a line of them.`} />
+        <DropCountdown song={state.song} tick={tick} />
+        {!listen.needsTap && <Guide dots={mine.length} touch={touch} />}
+        <ReactionLayer onReaction={onReaction} />
         {dropping && <p className="pointer-events-none absolute inset-3 grid place-items-center rounded-3xl border-2 border-dashed border-cream bg-ink/70 text-xl font-bold">Drop your sound here</p>}
         <button onClick={listen.toggleMute} aria-pressed={listen.muted} aria-label={listen.muted ? "Turn sound on" : "Mute"}
           className="absolute right-3 top-3 grid size-12 cursor-pointer place-items-center rounded-full border border-line bg-ink/70 text-cream">
@@ -248,6 +262,9 @@ export function Room() {
             <p className="text-[clamp(1.5rem,2.6vw,2.5rem)] leading-tight font-extrabold text-balance">Scan to play</p>
             <p className="mt-1">{count(state.people, "person", "people")}, {count(placed, "dot", "dots")}</p>
           </div>
+          <div className="flex flex-wrap gap-1" role="group" aria-label="Send a reaction">
+            {REACTIONS.map((e) => <button key={e} className="btn size-11 px-0 text-xl" aria-label={`Send ${e}`} onClick={() => react(e)}>{e}</button>)}
+          </div>
           <Takes saved={listen.saved} />
         </div>
       </aside>
@@ -278,6 +295,7 @@ export function Room() {
             ) : (
               <>
                 {voiceButton}
+                <ReactButton onReact={react} className="md:hidden" />
                 <div className="hidden md:contents">{fileButton}{takeButtons}{clearMine}{clearButton}</div>
                 <button className="btn flex-col gap-0 leading-tight md:hidden" aria-expanded={more} onClick={() => setMore(!more)}>
                   More<Tally votes={state.votes.clear ?? 0} need={state.need}> clear</Tally>

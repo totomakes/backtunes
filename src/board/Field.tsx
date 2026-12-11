@@ -33,6 +33,9 @@ const hash = (s: string) => {
   return ((h >>> 0) % 1000) / 1000;
 };
 
+/** How long a new dot shows its owner's number. */
+const TAG_MS = 2200;
+
 export interface FieldProps {
   dots: Dot[];
   /** This person's own dots, drawn with a ring. */
@@ -213,6 +216,14 @@ export function Field(props: FieldProps) {
           g.beginPath();
           g.arc(x, y, size + 3, 0, TURN);
           g.stroke();
+          // Your own note sounding: a ring ripples out, so you hear which part of the music is yours.
+          if (heat > 0 && !still) {
+            g.strokeStyle = `rgba(${CREAM},${0.8 * heat})`;
+            g.lineWidth = 2.5;
+            g.beginPath();
+            g.arc(x, y, size + 3 + (1 - heat) * size * 2.6, 0, TURN);
+            g.stroke();
+          }
         }
       };
       if (shown.dots !== p.dots || shown.mine !== p.mine) {
@@ -234,6 +245,24 @@ export function Field(props: FieldProps) {
       for (const id of going.keys()) if (!p.leaving?.has(id)) going.delete(id);
       for (const d of p.dots) paint(d, false);
       for (const d of p.mine ?? []) paint(d, true);
+      g.globalAlpha = 1;
+      // A new dot from someone else says who placed it, for a moment.
+      const tagSize = Math.max(1, Math.min(1.4, side / 560));
+      g.font = `700 ${10 * tagSize}px ${getComputedStyle(el).fontFamily}`;
+      for (const d of p.dots) {
+        const since = now - (born.get(d.id) ?? -1e9);
+        if (!d.owner || since > TAG_MS) continue;
+        const { x, y } = place(d);
+        g.globalAlpha = Math.min(1, (TAG_MS - since) / 500);
+        const text = String(d.owner);
+        const wide = g.measureText(text).width + 8 * tagSize;
+        g.fillStyle = playerColor(d.owner);
+        g.beginPath();
+        g.roundRect(x + base + 2, y - base - 14 * tagSize, wide, 14 * tagSize, 7 * tagSize);
+        g.fill();
+        g.fillStyle = "#0e1513";
+        g.fillText(text, x + base + 2 + 4 * tagSize, y - base - 3.5 * tagSize);
+      }
       g.globalAlpha = 1;
 
       // Other people's pointers. Positions arrive a few times a second and glide in between.

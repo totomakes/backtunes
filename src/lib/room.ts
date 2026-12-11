@@ -31,11 +31,11 @@ export interface RoomState {
   fading: string[];
   /** Changes with the dots. */
   key: string;
-  /** [id, is it mine, x, y, clip], or null when nothing changed since `key`. */
-  dots: [string, boolean, number, number, string | null][] | null;
+  /** [id, is it mine, x, y, clip, owner's player number], or null when nothing changed since `key`. */
+  dots: [string, boolean, number, number, string | null, (number | null)?][] | null;
 }
 
-export const unpackDot = ([id, , x, y, clipId]: NonNullable<RoomState["dots"]>[number], userId: string): Dot => ({ id, userId, x, y, clipId });
+export const unpackDot = ([id, , x, y, clipId, owner]: NonNullable<RoomState["dots"]>[number], userId: string): Dot => ({ id, userId, x, y, clipId, owner: owner ?? undefined });
 
 /** Joins the one room. The database still takes a code from the days of many rooms, and ignores it. */
 export async function joinRoom(): Promise<{ room: Room; number: number }> {
@@ -55,3 +55,14 @@ export function explain(e: unknown): string {
 
 /** A distinct colour per player. Steps around the wheel by the golden angle. */
 export const playerColor = (n: number) => `oklch(0.8 0.14 ${Math.round((n * 137.5) % 360)})`;
+
+/**
+ * A change to someone's dots, sent player to player over Realtime the moment it happens, so other
+ * screens show and play it without waiting to read the database. The database stays the truth:
+ * the next reading of the room corrects anything that did not go through.
+ */
+export interface DotChange {
+  add?: Dot;
+  move?: { id: string; x: number; y: number };
+  del?: string[];
+}

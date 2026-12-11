@@ -7,7 +7,7 @@ import type { Dot } from "@/audio/types";
 import { vibeOf } from "@/audio/vibes";
 import { annotate, lastLine, log } from "./console";
 import { CURSOR_MS, LIVE_CURSORS, cursorPace, pack, unpack, type Cursor, type PackedCursor } from "./cursors";
-import { explain, joinRoom, unpackDot, type Room, type RoomState } from "./room";
+import { explain, joinRoom, unpackDot, type DotChange, type Room, type RoomState } from "./room";
 import { db, ensureUser } from "./supabase";
 
 /** How often each device reads the room. Slower in a crowd, to go easy on the database. */
@@ -16,6 +16,17 @@ const paceFor = (people: number) => Math.max(4000, people * 120);
 const SMALL_ROOM = 12;
 /** Announcements closer together than this go out as one, so drawing a trail sends one message. */
 const ANNOUNCE_MS = 400;
+/** Dot changes go out in batches this often: quick enough to feel live, few enough for a crowd. */
+const batchFor = (people: number) => (people > 20 ? 300 : 100);
+/** A change heard from another player outranks a reading of the database for this long. */
+const HEARD_MS = 4000;
+type Heard = { at: number; dot: Dot | null };
+/** Packed for the wire: [id, x, y, clip]. Four decimals is finer than any screen. */
+type WireDot = [string, number, number, string | null];
+const wire = (n: number) => Math.round(n * 1e4) / 1e4;
+
+/** The emojis anyone can send. Only these are shown, whatever arrives. */
+export const REACTIONS = ["🔥", "🙌", "💃", "😂", "❤️"];
 
 const choiceName = (c: string) => (c === "clear" ? "Clear all" : vibeOf(c).name);
 
@@ -56,6 +67,10 @@ export function useRoom(onDots: (mine: Dot[]) => void) {
   const channel = useRef<RealtimeChannel | null>(null);
   const cursors = useRef(new Map<number, Cursor>());
   const lookNow = useRef<() => void>(() => {});
+  /** Whoever wants to see reactions as they arrive. */
+  const reactors = useRef(new Set<(emoji: string) => void>());
+  /** Recent changes heard from other players, by dot id. A null dot was removed. */
+  const heard = useRef(new Map<string, Heard>());
   const pointer = useRef<{ last: number; timer?: ReturnType<typeof setTimeout>; x?: number; y?: number }>({ last: 0 });
 
   const now = useCallback(() => Date.now() + clock.current.offset, []);
@@ -85,7 +100,15 @@ export function useRoom(onDots: (mine: Dot[]) => void) {
     for (const c of s.cursors) cursors.current.set(c[0], unpack(c, Date.now()));
     if (s.dots) {
       key.current = s.key;
-      setOthers(s.dots.filter((d) => !d[1]).map((d) => unpackDot(d, "someone")));
+      // What other players just told us wins over a reading that may have left before their change.
+      const t = Date.now();
+      const base = new Map(s.dots.filter((d) => !d[1]).map((d) => [d[0], unpackDot(d, "someone")]));
+      for (const [id, h] of heard.current) {
+        if (t - h.at > HEARD_MS) heard.current.delete(id);
+        else if (h.dot) base.set(id, h.dot);
+        else base.delete(id);
+      }
+      setOthers([...base.values()]);
       own.current = s.dots.filter((d) => d[1]).map((d) => unpackDot(d, "me"));
     }
     // Also when nothing changed: a tap made in between may have been turned down since.
@@ -104,6 +127,7 @@ export function useRoom(onDots: (mine: Dot[]) => void) {
       const roomId = joined.room.id;
       setRoom(joined.room);
       setMe({ id, number: joined.number });
+      playerNumber.current = joined.number;
 
       let running = false;
       let again = false;
@@ -132,7 +156,37 @@ export function useRoom(onDots: (mine: Dot[]) => void) {
           if (c.n !== joined.number) cursors.current.set(c.n, c);
           log({ kind: "realtime", dir: "←", text: `cursor of player ${c.n}`, merge: true });
         })
-        .on("broadcast", { event: "look" }, () => {
+        .on("broadcast", { event: "dots" }, ({ payload }) => {
+          // Another player's changes, straight from their phone.
+          const { a = [], m = [], d = [] } = payload as { a?: WireDot[]; m?: [string, number, number][]; d?: string[] };
+          const t = Date.now();
+          const owner = typeof payload.n === "number" ? payload.n : undefined;
+          for (const [id, x, y, clip] of a) heard.current.set(id, { at: t, dot: { id, userId: "someone", x, y, clipId: clip, owner } });
+          for (const id of d) heard.current.set(id, { at: t, dot: null });
+          setOthers((list) => {
+            const byId = new Map(list.map((o) => [o.id, o]));
+            for (const [id, x, y, clip] of a) byId.set(id, { id, userId: "someone", x, y, clipId: clip, owner });
+            for (const [id, x, y] of m) {
+              const o = byId.get(id);
+              if (!o) continue;
+              const moved = { ...o, x, y };
+              byId.set(id, moved);
+              heard.current.set(id, { at: t, dot: moved });
+            }
+            for (const id of d) byId.delete(id);
+            return [...byId.values()];
+          });
+          log({ kind: "realtime", dir: "←", text: `dots from player ${payload.n}: ${[a.length && `+${a.length}`, m.length && `${m.length} moved`, d.length && `−${d.length}`].filter(Boolean).join(", ")}`, merge: true });
+        })
+        .on("broadcast", { event: "react" }, ({ payload }) => {
+          const e = (payload as { e?: string }).e;
+          if (!e || !REACTIONS.includes(e)) return;
+          for (const show of reactors.current) show(e);
+          log({ kind: "realtime", dir: "←", text: `reaction ${e}`, merge: true });
+        })
+        .on("broadcast", { event: "look" }, ({ payload }) => {
+          // Phones on this version already sent the change itself. Older ones only say "look".
+          if ((payload as { v?: number } | undefined)?.v === 2) return;
           log({ kind: "realtime", dir: "←", text: "someone changed something", merge: true });
           // Several changes close together are read once.
           soon ??= setTimeout(() => { soon = undefined; if (!off) void look(); }, 150);
@@ -157,19 +211,62 @@ export function useRoom(onDots: (mine: Dot[]) => void) {
     };
   }, [take]);
 
-  /** Call after changing something, so the others see it without waiting. */
+  /**
+   * Call after changing something, so the others see it without waiting. A dot change goes out
+   * itself, in small batches. A short "look" follows for phones on the older version, which only
+   * know to read the room again.
+   */
   const announcing = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const announce = useCallback(() => {
+  const outbox = useRef<{ a: Map<string, WireDot>; m: Map<string, [string, number, number]>; d: Set<string>; timer?: ReturnType<typeof setTimeout> }>({ a: new Map(), m: new Map(), d: new Set() });
+  const playerNumber = useRef(0);
+  const announce = useCallback((change?: DotChange) => {
+    const box = outbox.current;
+    if (change) {
+      const { add, move, del } = change;
+      if (add) box.a.set(add.id, [add.id, wire(add.x), wire(add.y), add.clipId ?? null]);
+      if (move) {
+        // A dot added in this same batch just goes out at its newest place.
+        const added = box.a.get(move.id);
+        if (added) box.a.set(move.id, [move.id, wire(move.x), wire(move.y), added[3]]);
+        else box.m.set(move.id, [move.id, wire(move.x), wire(move.y)]);
+      }
+      for (const id of del ?? []) { box.a.delete(id); box.m.delete(id); box.d.add(id); }
+      box.timer ??= setTimeout(() => {
+        box.timer = undefined;
+        const ch = channel.current;
+        const payload = { n: playerNumber.current, a: [...box.a.values()], m: [...box.m.values()], d: [...box.d] };
+        box.a.clear(); box.m.clear(); box.d.clear();
+        if (!ch || !(payload.a.length || payload.m.length || payload.d.length)) return;
+        void ch.send({ type: "broadcast", event: "dots", payload });
+        log({ kind: "realtime", dir: "→", text: `my dots: ${[payload.a.length && `+${payload.a.length}`, payload.m.length && `${payload.m.length} moved`, payload.d.length && `−${payload.d.length}`].filter(Boolean).join(", ")}`, merge: true });
+      }, batchFor(people.current));
+      // A drag in progress is not worth a "look": the older phones get it when the finger lifts or on the next reading.
+      if (move && !add && !del) return;
+    }
     if (people.current > SMALL_ROOM || announcing.current) return;
     announcing.current = setTimeout(() => {
       announcing.current = undefined;
       const ch = channel.current;
       if (!ch) return;
-      void ch.send({ type: "broadcast", event: "look", payload: {} });
+      void ch.send({ type: "broadcast", event: "look", payload: { v: 2 } });
       log({ kind: "realtime", dir: "→", text: "tell the room something changed", merge: true });
     }, ANNOUNCE_MS);
   }, []);
-  useEffect(() => () => clearTimeout(announcing.current), []);
+  useEffect(() => () => { clearTimeout(announcing.current); clearTimeout(outbox.current.timer); }, []);
+
+  /** Sends an emoji to every screen, this one included. At most one every 250 ms. */
+  const lastReaction = useRef(0);
+  const react = useCallback((emoji: string) => {
+    if (Date.now() - lastReaction.current < 250) return;
+    lastReaction.current = Date.now();
+    for (const show of reactors.current) show(emoji);
+    void channel.current?.send({ type: "broadcast", event: "react", payload: { e: emoji } });
+    log({ kind: "realtime", dir: "→", text: `reaction ${emoji}`, merge: true });
+  }, []);
+  const onReaction = useCallback((show: (emoji: string) => void) => {
+    reactors.current.add(show);
+    return () => { reactors.current.delete(show); };
+  }, []);
 
   /** For a genre or "clear". Voting again takes it back. Returns the room after the vote, or null. */
   const vote = useCallback(async (choice: string): Promise<RoomState | null> => {
@@ -198,5 +295,5 @@ export function useRoom(onDots: (mine: Dot[]) => void) {
   useEffect(() => { const p = pointer.current; return () => clearTimeout(p.timer); }, []);
   const readCursors = useCallback(() => [...cursors.current.values()].filter((c) => Date.now() - c.at < CURSOR_MS), []);
 
-  return { room, me, state, others, error, online, now, songTick, announce, vote, point, readCursors };
+  return { room, me, state, others, error, online, now, songTick, announce, vote, point, readCursors, react, onReaction };
 }

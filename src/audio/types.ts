@@ -9,6 +9,8 @@ export interface Dot {
   x: number;
   y: number;
   clipId?: string | null;
+  /** The player number of whoever placed it, when known. */
+  owner?: number;
 }
 
 /** A dot once the math has given it a place in the music. */
@@ -45,8 +47,8 @@ export interface LaneSpec {
 export const LANES: LaneSpec[] = [
   { id: "bass", label: "Bass", from: 0, rows: 3, height: 0.21, maxVoices: 1, hitsPerBar: 8 },
   { id: "pad", label: "Chords", from: 3, rows: 3, height: 0.23, maxVoices: 3, hitsPerBar: 4 },
-  { id: "lead", label: "Melody", from: 6, rows: 4, height: 0.32, maxVoices: 3, hitsPerBar: 10 },
-  { id: "sparkle", label: "Sparkle", from: 10, rows: 3, height: 0.24, maxVoices: 2, hitsPerBar: 6 },
+  { id: "lead", label: "Melody", from: 6, rows: 7, height: 0.32, maxVoices: 3, hitsPerBar: 10 },
+  { id: "sparkle", label: "Sparkle", from: 13, rows: 3, height: 0.24, maxVoices: 2, hitsPerBar: 6 },
 ];
 
 /** Distinct heights on the field. */

@@ -46,8 +46,8 @@ export function Dancer({ tick, dots = 0, className }: { tick: () => number | nul
         shown = pose;
         box.style.backgroundPositionX = `${(pose / (POSES - 1)) * 100}%`;
       }
-      // A hop on every beat, bigger the busier the room. Nothing at all while calm.
-      const h = hype(busy.current);
+      // A hop on every beat, bigger the busier the room. Even a quiet room gets a small bob, so it looks alive.
+      const h = Math.max(0.25, hype(busy.current));
       const into = t === null ? 1 : (t % 4) / 4;
       const up = h * 14 * (1 - into) ** 2;
       const lean = h * 6 * Math.sin((t ?? 0) * Math.PI / 4);
