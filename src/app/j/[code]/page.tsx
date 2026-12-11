@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Phone } from "./Phone";
+import { Room } from "./Room";
 
 type Props = { params: Promise<{ code: string }> };
 
@@ -14,5 +14,5 @@ export const metadata: Metadata = {
 };
 
 export default async function Page({ params }: Props) {
-  return <Phone code={(await params).code} />;
+  return <Room code={(await params).code} />;
 }

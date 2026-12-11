@@ -1,40 +1,46 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { MAX_DOTS, type Dot } from "@/audio/types";
 import { db } from "./supabase";
 
 const TAP_GAP_MS = 120;
-/** While dragging, the Stage gets an update this often, so the sound follows the finger. */
+/** While dragging, the new place is saved this often, so the sound follows the finger. */
 const DRAG_GAP_MS = 250;
-/** How long this device trusts its own position over one coming back from the server. */
+/** How long this device trusts itself over a reading of the room that may have been on its way. */
 const SETTLE_MS = 3000;
 const FAILED = "That did not go through. Try again.";
 
-/** One person's dots. Shows each change at once, then saves it. Used by phones and by the host. */
-export function useMyDots(roomId: string | undefined, userId: string | undefined, limit = MAX_DOTS) {
+/** This person's dots. Shows each change at once, then saves it. */
+export function useMyDots(announce: () => void) {
   const [mine, setMine] = useState<Dot[]>([]);
   const [note, setNote] = useState("");
-  /** Places these dots just left. The crowd picture still shows them there for a moment. */
-  const [left, setLeft] = useState<{ x: number; y: number; at: number }[]>([]);
+  // Messages make way for the hint after a while.
+  useEffect(() => {
+    if (!note) return;
+    const t = setTimeout(() => setNote(""), 8000);
+    return () => clearTimeout(t);
+  }, [note]);
   const lastTap = useRef(0);
-  const moved = useRef(new Map<string, number>());
+  /** When each dot was last placed, moved or removed here. */
+  const touched = useRef(new Map<string, number>());
   const warned = useRef({ id: "", at: 0 });
 
-  const add = useCallback(async (x: number, y: number, clipId?: string) => {
-    if (!roomId || !userId || (!clipId && Date.now() - lastTap.current < TAP_GAP_MS)) return;
+  const add = useCallback(async (roomId: string, limit: number, x: number, y: number, clipId?: string) => {
+    if (!clipId && Date.now() - lastTap.current < TAP_GAP_MS) return;
     lastTap.current = Date.now();
-    const dot: Dot = { id: crypto.randomUUID(), userId, x, y, clipId };
+    const dot: Dot = { id: crypto.randomUUID(), userId: "me", x, y, clipId };
+    touched.current.set(dot.id, Date.now());
     setMine((m) => {
       setNote(clipId ? "Your sound is in. Drag it anywhere." : m.length >= limit ? "Your oldest dot moved here." : "");
       return [...m, dot].slice(-limit);
     });
     const { error } = await db().from("dots").insert({ id: dot.id, room_id: roomId, x, y, clip_id: clipId ?? null });
-    if (error) {
-      setMine((m) => m.filter((d) => d.id !== dot.id));
-      setNote(FAILED);
-    }
-  }, [roomId, userId, limit]);
+    touched.current.set(dot.id, Date.now());
+    if (!error) return announce();
+    setMine((m) => m.filter((d) => d.id !== dot.id));
+    setNote(FAILED);
+  }, [announce]);
 
   const remove = useCallback(async (dot: Dot) => {
     // A recording is work to redo, so one stray tap must not delete it.
@@ -44,31 +50,41 @@ export function useMyDots(roomId: string | undefined, userId: string | undefined
       return;
     }
     setNote("");
+    touched.current.set(dot.id, Date.now());
     setMine((m) => m.filter((d) => d.id !== dot.id));
     const { error } = await db().from("dots").delete().eq("id", dot.id);
-    if (error) setNote(FAILED);
-  }, []);
+    if (!error) return announce();
+    touched.current.delete(dot.id);
+    setNote(FAILED);
+  }, [announce]);
 
   /** Called for every drag movement, and once more with `done` when the finger lifts. */
+  const saved = useRef(0);
   const move = useCallback(async (dot: Dot, x: number, y: number, done: boolean) => {
     const now = Date.now();
     lastTap.current = now;
+    touched.current.set(dot.id, now);
     setMine((m) => m.map((d) => (d.id === dot.id ? { ...d, x, y } : d)));
-    if (!done && now - (moved.current.get(dot.id) ?? 0) < DRAG_GAP_MS) return;
-    moved.current.set(dot.id, now);
-    setLeft((all) => [...all.filter((p) => now - p.at < SETTLE_MS), { x: dot.x, y: dot.y, at: now }, { x, y, at: now }]);
+    if (!done && now - saved.current < DRAG_GAP_MS) return;
+    saved.current = now;
     const { error } = await db().from("dots").update({ x, y }).eq("id", dot.id);
-    if (error && done) setNote(FAILED);
-  }, []);
+    if (!done) return;
+    if (error) setNote(FAILED);
+    else announce();
+  }, [announce]);
 
-  /** Merge in what the server says, without pulling a dot out from under the finger. */
-  const sync = useCallback((own: Dot[], keep: (d: Dot) => boolean) => {
+  /** Takes over what the database says, except for dots touched here a moment ago. */
+  const sync = useCallback((own: Dot[]) => {
     const now = Date.now();
+    const fresh = (id: string) => now - (touched.current.get(id) ?? 0) < SETTLE_MS;
     setMine((m) => [
-      ...own.map((d) => (now - (moved.current.get(d.id) ?? 0) < SETTLE_MS ? m.find((x) => x.id === d.id) ?? d : d)),
-      ...m.filter((d) => !own.some((o) => o.id === d.id) && keep(d)),
+      ...own.flatMap((d) => (fresh(d.id) ? m.find((x) => x.id === d.id) ?? [] : d)),
+      ...m.filter((d) => fresh(d.id) && !own.some((o) => o.id === d.id)),
     ].slice(-MAX_DOTS));
   }, []);
 
-  return { mine, setMine, add, remove, move, sync, note, setNote, left, lastTap };
+  /** The canvas was cleared for everyone. */
+  const forget = useCallback(() => { touched.current.clear(); setMine([]); }, []);
+
+  return { mine, forget, add, remove, move, sync, note, setNote };
 }

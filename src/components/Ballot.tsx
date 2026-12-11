@@ -1,0 +1,52 @@
+"use client";
+
+import { useState } from "react";
+import { VIBE_LIST } from "@/audio/vibes";
+import type { RoomState } from "@/lib/room";
+
+type Poll = Pick<RoomState, "votes" | "need" | "mine">;
+
+/** The button fills up as votes come in, and counts them. */
+const fill = (votes: number, need: number) =>
+  votes ? { backgroundImage: `linear-gradient(90deg, var(--color-line) ${(votes / need) * 100}%, transparent 0)` } : undefined;
+const tally = (votes: number, need: number) => votes > 0 && <span className="font-normal" aria-label={`${votes} of ${need} votes`}>{votes}/{need}</span>;
+
+/** Everyone picks the genre together: at half the people here, the music changes. */
+export function GenreVote({ poll, playing, onVote }: { poll: Poll; playing: string; onVote: (choice: string) => void }) {
+  return (
+    <div role="group" aria-label={`Vote for a genre. It takes ${poll.need} ${poll.need === 1 ? "vote" : "votes"}`} className="grid grid-cols-6 items-center gap-1.5 md:flex md:flex-wrap md:gap-2">
+      {/* On a phone the count goes under the name, so a vote never resizes the canvas. */}
+      <span className="hidden pr-1 text-sm text-muted md:inline" aria-hidden>Vote</span>
+      {VIBE_LIST.map((v) => {
+        const now = v.id === playing;
+        const votes = poll.votes[v.id] ?? 0;
+        return (
+          <button key={v.id} aria-current={now || undefined} aria-pressed={now ? undefined : poll.mine.includes(v.id)} onClick={() => !now && onVote(v.id)}
+            className={`btn col-span-2 flex-col gap-0 whitespace-nowrap px-1 text-sm leading-tight first-of-type:col-span-3 nth-of-type-2:col-span-3 md:flex-row md:gap-2 md:px-5 md:text-base ${now ? "btn-main cursor-default" : poll.mine.includes(v.id) ? "btn-on" : ""}`} style={now ? undefined : fill(votes, poll.need)}>
+            {v.name}{!now && tally(votes, poll.need)}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Clearing takes half the room too. The vote that decides it asks once more. */
+export function ClearVote({ poll, empty, onVote, className = "" }: { poll: Poll; empty: boolean; onVote: () => void; className?: string }) {
+  const [sure, setSure] = useState(false);
+  const votes = poll.votes.clear ?? 0;
+  const mine = poll.mine.includes("clear");
+  const decides = !mine && votes + 1 >= poll.need;
+  return (
+    <button aria-pressed={mine} disabled={empty && !mine} title={`Clears everyone's dots. Takes ${poll.need} ${poll.need === 1 ? "vote" : "votes"}.`}
+      className={`btn whitespace-nowrap ${sure && decides ? "btn-live" : mine ? "btn-on" : ""} ${className}`} style={sure && decides ? undefined : fill(votes, poll.need)}
+      onBlur={() => setSure(false)} onPointerLeave={(e) => e.pointerType === "mouse" && setSure(false)}
+      onClick={() => {
+        if (decides && !sure) return setSure(true);
+        setSure(false);
+        onVote();
+      }}>
+      {sure && decides ? "Tap again to clear" : <>Clear all{tally(votes, poll.need)}</>}
+    </button>
+  );
+}

@@ -28,23 +28,3 @@ export function seat(dot: Dot, steps: number): Seat {
   }
   return { ...dot, step, row, lean: at - step };
 }
-
-/** Two characters per dot, so a 700-dot crowd is a 1.4 KB message. */
-const LEVELS = 90;
-const put = (v: number) => String.fromCharCode(35 + Math.round(v * (LEVELS - 1)));
-export const packDots = (dots: Dot[]) => dots.map((d) => put(d.x) + put(d.y)).join("").replaceAll("\\", "[");
-/** Ids come from the position, so a dot keeps its id from one message to the next. */
-export const unpackDots = (s: string): Dot[] => {
-  const copies = new Map<string, number>();
-  return Array.from({ length: s.length >> 1 }, (_, i) => {
-    const spot = s.slice(i * 2, i * 2 + 2);
-    const copy = (copies.get(spot) ?? 0) + 1;
-    copies.set(spot, copy);
-    return {
-      id: `crowd-${spot}-${copy}`,
-      userId: "",
-      x: (spot.charCodeAt(0) - 35) / (LEVELS - 1),
-      y: (spot.charCodeAt(1) - 35) / (LEVELS - 1),
-    };
-  });
-};

@@ -9,7 +9,7 @@
     "lint": "eslint",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "check:backend": "node --env-file=.env.local scripts/check-backend.ts"
+    "check:rules": "scripts/check-rules.sh"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",

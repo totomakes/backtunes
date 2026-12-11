@@ -2,13 +2,11 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useState, useSyncExternalStore } from "react";
+import { useCallback } from "react";
 import { chance } from "@/audio/conductor";
 import type { Dot } from "@/audio/types";
 import { vibeOf } from "@/audio/vibes";
 import { Field } from "@/board/Field";
-import { HOSTED_KEY, explain, type Room } from "@/lib/room";
-import { db, ensureUser } from "@/lib/supabase";
 import { useLiveSession } from "@/lib/useLiveSession";
 
 /** A silent sample crowd, shown when nobody is playing. Same spots on every visit. */
@@ -17,55 +15,26 @@ const demo: Dot[] = Array.from({ length: 60 }, (_, i) => ({ id: `demo-${i}`, use
 const STEPS = [
   { title: "Join", text: "Scan the QR code at the event, or join here. Everyone plays in the same room. No account and nothing to install." },
   { title: "Tap", text: "Put a dot anywhere. Left to right is when it plays, low to high is its pitch. You get up to 10 dots, and you can drag them around." },
-  { title: "Sing", text: "Record two seconds of your voice. It gets tuned to the music and lands on the canvas with everyone else's dots." },
+  { title: "Sing", text: "Record two seconds of your voice. It gets tuned to the music and lands on the canvas, where everyone hears it." },
+  { title: "Decide", text: "Nobody is in charge. Vote for a genre, and when half the room agrees, the music morphs into it. Clearing the canvas works the same way." },
 ];
 
 const SUPABASE = [
   { tool: "Auth", text: "Anonymous sign-in. You scan, you're in, and your dots are still yours if you reload." },
-  { tool: "Realtime", text: "Private Broadcast channels carry every tap, everyone's live cursors and the position of the beat, so phones stay in time with the room." },
-  { tool: "Postgres", text: "Holds the room, the players and the dots. Triggers replace your oldest dot after 10 and send each new one to the big screen." },
-  { tool: "Row Level Security", text: "You can only move or remove your own dots. Only the host can run the room." },
-  { tool: "Storage", text: "Keeps voice notes private to their owner and the host, and gives recorded songs a link to share." },
-  { tool: "Database Functions", text: "Handle joining, bring everyone into the same room, and show the live session on this page without signing in." },
+  { tool: "Realtime", text: "Private Broadcast channels carry everyone's live cursors and tell the room when something changed." },
+  { tool: "Postgres", text: "Holds the room, the dots and the clock of the song, so every device plays the same note at the same moment. A trigger replaces your oldest dot after 10." },
+  { tool: "Row Level Security", text: "You can only move or remove your own dots, and nobody can change the room alone." },
+  { tool: "Storage", text: "Keeps the sounds. Only people in the room can play them, and only while they are on the canvas." },
+  { tool: "Database Functions", text: "Handle joining, count the votes, and show the live session on this page without signing in." },
 ];
 
 export default function Home() {
   const router = useRouter();
   const live = useLiveSession();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  // Buttons do nothing until the page is interactive, so keep them disabled until then.
-  const ready = useSyncExternalStore(() => () => {}, () => true, () => false);
-
-  const hosted = useSyncExternalStore(() => () => {}, () => localStorage.getItem(HOSTED_KEY), () => null);
 
   // One bar per pass, at the genre's own tempo.
   const bar = (60 / vibeOf(live?.vibe ?? "house").bpm) * 4000;
   const beam = useCallback(() => (performance.now() / bar) % 1, [bar]);
-
-  const create = async () => {
-    setBusy(true);
-    setError("");
-    try {
-      await ensureUser();
-      const { data, error } = await db().rpc("create_room");
-      if (error) throw error;
-      router.push(`/stage/${(data as Room).code}`);
-    } catch (e) {
-      setError(explain(e));
-      setBusy(false);
-    }
-  };
-
-  // There is one room. Everyone joins it, and its host can also go back to the Stage. Only a fresh
-  // install has no room yet.
-  const start = live !== null ? live && hosted === live.code && (
-    <Link className="btn min-h-14 px-8 text-lg" href={`/stage/${live.code}`}>Back to your Stage</Link>
-  ) : (
-    <button className="btn btn-main min-h-14 px-8 text-lg" onClick={create} disabled={busy || !ready}>
-      {busy ? "Starting" : "Start a room"}
-    </button>
-  );
 
   return (
     <main className="mx-auto max-w-7xl p-6 lg:p-12">
@@ -77,10 +46,8 @@ export default function Home() {
             Everyone taps dots on their phone. Math and chords turn all of it into smooth background music, so nobody can hit a wrong note.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
-            {live !== null && <Link className="btn btn-main min-h-14 px-8 text-lg" href={`/j/${live?.code ?? "play"}`}>Join and play</Link>}
-            {start}
+            <Link className="btn btn-main min-h-14 px-8 text-lg" href={`/j/${live?.code ?? "play"}`}>Join and play</Link>
           </div>
-          {error && <p className="mt-4 text-live" role="alert">{error}</p>}
           <p className="mt-8 text-muted">
             <a className="inline-flex min-h-11 items-center underline decoration-line underline-offset-4 hover:text-cream hover:decoration-cream" href="#supabase">Built with Supabase</a>
           </p>
@@ -93,7 +60,7 @@ export default function Home() {
                 <span className="size-3 shrink-0 rounded-full bg-live" />
                 <p><strong>Playing now</strong> <span className="text-muted">{vibeOf(live.vibe).name}, {live.people} {live.people === 1 ? "person" : "people"}, {live.dots.length} {live.dots.length === 1 ? "dot" : "dots"}</span></p>
               </>
-            ) : live === null && <p className="text-muted">The room is not open yet. This is an example.</p>}
+            ) : live === null && <p className="text-muted">Nobody has played yet. This is an example.</p>}
           </div>
           <Field className="h-[42dvh] w-full overflow-hidden rounded-3xl lg:h-[72dvh]" dots={live ? live.dots : live === null ? demo : []} beam={beam}
             onTap={live ? () => router.push(`/j/${live.code}`) : undefined}
@@ -103,7 +70,7 @@ export default function Home() {
 
       <section className="mt-16 border-t border-line pt-12 lg:mt-8">
         <h2 className="text-3xl font-bold">How it works</h2>
-        <ol className="mt-8 grid gap-8 md:grid-cols-3 md:gap-12">
+        <ol className="mt-8 grid gap-8 sm:grid-cols-2 lg:grid-cols-4 lg:gap-10">
           {STEPS.map((s, i) => (
             <li key={s.title}>
               <h3 className="text-xl font-bold"><span className="mr-2 text-muted">{i + 1}</span>{s.title}</h3>

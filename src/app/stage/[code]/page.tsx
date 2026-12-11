@@ -1,5 +1,6 @@
-import { Stage } from "./Stage";
+import { redirect } from "next/navigation";
 
+/** There is no separate host screen any more. Old links to it open the room. */
 export default async function Page({ params }: { params: Promise<{ code: string }> }) {
-  return <Stage code={(await params).code} />;
+  redirect(`/j/${(await params).code}`);
 }

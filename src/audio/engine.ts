@@ -3,6 +3,7 @@ import { melodyPool, midiToHz, pitchTable } from "./harmony";
 import { planLoop, type Voice } from "./scheduler";
 import { STEPS_PER_BAR, type Dot, type Lane, type Seat } from "./types";
 import { seat } from "./field";
+import { GLIDE_SECONDS } from "./song";
 import { vibeOf, type Vibe } from "./vibes";
 import { MAX_SAMPLE_SECONDS, RING_NOISE, RING_PITCHED, SAMPLE_RATE, VOICED_SHARE, VOICE_RATE, analyseVoice, decodeWav, harmonyFor, ringAt, singAt, voiceNote, type Voice as Singer } from "./voice";
 import { SECTION_BARS, drumsAt, sectionAt, type Section } from "./conductor";
@@ -20,7 +21,6 @@ export interface Hit {
 export interface Score {
   seed: number;
   tick: number;
-  beat: boolean;
 }
 
 interface Clip {
@@ -52,7 +52,6 @@ const CLOSING_BARS = 4;
 const MAX_CLIPS = 3;
 /** The sweep filter: fully open, where an intro starts, and where a closing ends. */
 const OPEN = 18000;
-const GLIDE_SECONDS = 4;
 const INTRO_HZ = 380;
 const CLOSING_HZ = 600;
 /** Master level after the compressor. The document says 0.88; 3 dB more keeps phones loud enough. */
@@ -74,7 +73,7 @@ function impulse(seconds: number, decay: number): Tone.ToneAudioBuffer {
 }
 
 /**
- * The Stage's instrument. Plays the drums, asks the scheduler which dots sound on each
+ * The instrument on every device. Plays the drums, asks the scheduler which dots sound on each
  * step, turns rows into pitches for the current chord, and mixes it all.
  *
  * MUSICAL REFACTOR: master bus, effects, instruments and the shape of a full take follow another
@@ -99,7 +98,6 @@ export class Engine {
   /** Step within the current lap, and laps done. */
   private lapStep = 0;
   private lap = 0;
-  private beat = true;
   private hits: Hit[] = [];
   private marks: { time: number; step: number; bar: number; tick: number }[] = [];
   private clips = new Map<string, Clip>();
@@ -162,15 +160,14 @@ export class Engine {
 
   /**
    * Must be called from a tap, with nothing awaited before it: browsers refuse sound otherwise.
-   * `follow` joins another engine mid-song. `record` is only needed on the Stage.
+   * `follow` joins the room's song where it is now.
    */
-  async start({ follow, record = true }: { follow?: Score; record?: boolean } = {}) {
+  async start(follow?: Score) {
     const nav = navigator as Navigator & { audioSession?: { type: string } };
     // Plays even when an iPhone's silent switch is on.
     if (nav.audioSession) nav.audioSession.type = "playback";
     const asked = performance.now();
     await Tone.start();
-    if (record) this.tape ??= await Tape.create(this.limit).catch(() => null);
     this.openUp(Tone.now());
     if (follow) {
       const late = (performance.now() - asked) / 1000;
@@ -192,27 +189,19 @@ export class Engine {
     transport.start(`+${delay}`);
   }
 
-  /** What another engine needs to play the same thing at the same moment. */
-  score(): Score | null {
-    const at = this.position();
-    return at && { seed: this.seed, tick: at.tick, beat: this.beat };
-  }
-
-  /** Line up with another engine. Starts on the next whole step. */
-  join({ seed, tick, beat }: Score) {
+  /** Line up with the room's song. Starts on the next whole step. */
+  join({ seed, tick }: Score) {
     this.seed = seed;
-    this.beat = beat;
     // A little ahead, so the first step can still be scheduled on time.
     const step = 15 / this.tempo;
     const next = Math.ceil(tick + 0.15 / step);
     this.play(next, (next - tick) * step);
   }
 
-  /** Re-align if this engine has wandered off. Small gaps are network jitter, so they are left alone. */
+  /** Re-align if this engine has wandered off. Small gaps are left alone, and so is a recording. */
   keepUp(other: Score) {
     const here = this.position();
-    this.beat = other.beat;
-    if (!here || Tone.getTransport().state !== "started") return;
+    if (!here || this.take || Tone.getTransport().state !== "started") return;
     const off = Math.abs(here.tick - other.tick) * (15 / this.tempo);
     this.offBy = off > 0.18 ? this.offBy + 1 : 0;
     if (this.seed !== other.seed || this.offBy >= 2) {
@@ -236,10 +225,6 @@ export class Engine {
     return Tone.getTransport().state === "started";
   }
 
-  get canRecord() {
-    return !!this.tape;
-  }
-
   /** Takes effect on the next bar, or at once when nothing is playing. */
   setGenre(id: string) {
     const vibe = vibeOf(id);
@@ -253,14 +238,9 @@ export class Engine {
     this.applyVibe();
   }
 
-  /** Drums on or off. The dots keep playing. */
-  setBeat(on: boolean) {
-    this.beat = on;
-  }
-
   /**
    * Everything here follows from the seed and the tick alone, so a phone that joins late lands in
-   * the same section, on the same lap, as the Stage.
+   * the same section, on the same lap, as everyone else.
    */
   private setSection(tick: number) {
     const length = SECTION_BARS * STEPS_PER_BAR;
@@ -288,9 +268,9 @@ export class Engine {
     this.clips.set(id, { singer, sample, melodic: singer.hz > 0 && singer.voiced >= VOICED_SHARE, takes: new Map() });
   }
 
-  /** Turns this device down while its microphone is open. A take being recorded is not affected. */
-  hush(on: boolean) {
-    this.ctx.destination.volume.rampTo(on ? -20 : 0, on ? 0.05 : 0.3);
+  /** Silences this device only. The song goes on underneath, and a take being recorded is not affected. */
+  mute(on: boolean) {
+    this.ctx.destination.mute = on;
   }
 
   /** The clip sung on a note, made once and kept. */
@@ -357,8 +337,10 @@ export class Engine {
    * "loop": about one minute, cut exactly on the bar, so it repeats without a seam.
    * "full": groove-only intro, the crowd, then a closing that empties out.
    */
-  record(kind: "full" | "loop", crowdBars = 24) {
-    if (!this.tape || this.take) return;
+  async record(kind: "full" | "loop", crowdBars = 24) {
+    if (this.take) return;
+    this.tape ??= await Tape.create(this.limit);
+    if (this.take || !this.playing) return;
     const bar = Math.floor(this.tick / STEPS_PER_BAR);
     const barSeconds = (60 / this.tempo) * 4;
     // Whole chord cycles only, so the loop's last chord leads back into its first.
@@ -540,7 +522,6 @@ export class Engine {
 
   /** The base: drums only. */
   private playGroove(step: number, bar: number, time: number, sixteenth: number) {
-    if (!this.beat) return;
     // A breakdown drops the kick, but not where a take has nothing else playing.
     const section = this.drumsAlone(bar) ? { ...this.section, kick: true } : this.section;
     const d = drumsAt(this.vibe, section, bar, step, this.seed);

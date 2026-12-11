@@ -9,7 +9,7 @@ music instead of chaos.
 - Backend: a new Supabase project in the **Burulabs-Gen** organization
 
 This file is the plan the app was built from. Sections 1-9 are the original plan; **section 10 lists
-everything that changed and wins wherever they disagree.**
+everything that changed and wins wherever they disagree. Within section 10, "No more hosts" wins.**
 
 ---
 
@@ -404,14 +404,29 @@ time is short.
 - **Share cards** for the home page and for room links, drawn in `scripts/social-cards.html`.
 - **The home page explains how it works** and how Supabase is used.
 
+### No more hosts (overrides everything above about the Stage and the host)
+
+- **Everyone is a player, on one screen** (`src/app/j/[code]/Room.tsx`). Old Stage links open it. The Stage, host links,
+  pretend people, the beat switch and dragging other people's dots are gone.
+- **Votes** (`votes` table, `vote()` and `private.settle()` in `no_hosts.sql`). One genre vote and one clear vote each;
+  voting again takes it back. Half the people seen in the last 100 seconds is enough, so one of two, or two of three.
+  Votes to clear are forgotten after two minutes. Someone leaving can tip a vote.
+- **The morph.** The winning genre starts on a bar line at least 4 seconds ahead, so every device has heard by then,
+  and the tempo glides for 4 seconds. The database and `src/audio/song.ts` do the same sum; a test compares their tempos.
+- **`room_state()`** is read by every device every 4 seconds, slower in a crowd. It carries people, votes, song and dots
+  (only when they changed), and thins a full room. In rooms of up to 12, changes are also announced at once.
+- **Everyone hears every sound**, so recordings are shared with the room while on the canvas. Sounds made before this
+  change were promised to stay private, so others still hear those as plain notes.
+- **Anyone can record** a full take or a 1-minute loop. It stays on their device; nothing is uploaded.
+
 ## 11. Known limits
 
 - Not tested with 70 real connections. Supabase Free allows 200 connections and 100 live messages per
-  second, and the app slows cursors and snapshots to fit. With about 70 people, cursors update every
-  2-3 seconds.
+  second, and the app slows cursors and snapshots to fit. Above 20 people, cursors come with each reading
+  of the room instead, so they move every 4 to 8 seconds.
 - Supabase pauses Free projects after about a week without use. Open the app before an event.
-- Guests hear their own voice note on their phone. Other people's recordings, and the sounds the host adds, are
-  heard only from the Stage. On a phone those dots play as plain notes.
-- The host cannot remove a person. Clear empties the whole canvas.
-- Voice recordings stay stored until the host presses Clear.
-- Refreshing the Stage keeps the room and dots, but empties the list of recordings on screen.
+- Nobody can remove a person or someone else's dot. The room can only vote to clear the whole canvas.
+- Half of two people is one, so in a nearly empty room one person decides alone. Clearing then asks twice.
+- A lost connection counts as being here for 100 seconds, so votes can need slightly more than half for that long.
+- Sounds stay stored after their dot is gone, though nobody else can fetch them any more.
+- Recordings of the music live on the page until it closes. Download them to keep them.

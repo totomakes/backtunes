@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { euclid, planLoop, rotation, simulateCrowd } from "./scheduler";
 import { LANES, ROWS, type Seat } from "./types";
-import { packDots, seat, unpackDots } from "./field";
+import { seat } from "./field";
 
 /** Repeatable randomness. */
 const seeded = (s: number) => () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
@@ -100,15 +100,5 @@ describe("the open field", () => {
     const at = (x: number, y: number) => seat({ id: "", userId: "", x, y }, 16);
     expect(at(0, 1)).toMatchObject({ step: 0, row: 0 });
     expect(at(1, 0)).toMatchObject({ step: 15, row: ROWS - 1 });
-  });
-
-  it("packs a crowd and gets it back", () => {
-    const crowd = simulateCrowd(70, seeded(2));
-    const back = unpackDots(packDots(crowd));
-    expect(back).toHaveLength(700);
-    back.forEach((d, i) => {
-      expect(Math.abs(d.x - crowd[i].x)).toBeLessThan(0.02);
-      expect(Math.abs(d.y - crowd[i].y)).toBeLessThan(0.02);
-    });
   });
 });

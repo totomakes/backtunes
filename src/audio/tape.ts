@@ -27,7 +27,7 @@ registerProcessor("backtunes-tape", class extends AudioWorkletProcessor {
 });`;
 
 /**
- * Records the Stage output sample by sample. MediaRecorder cannot cut on an exact sample,
+ * Records this device's output sample by sample. MediaRecorder cannot cut on an exact sample,
  * and a loop that is a few milliseconds off clicks every time it repeats.
  */
 export class Tape {

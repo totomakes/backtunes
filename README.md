@@ -25,26 +25,22 @@ The result is background music that the people in the room are making together.
 
 ## How a night works
 
-There is one room, and everyone plays in it. The home page shows it live, and every link or QR code leads there.
-Only the host can open the Stage. To host from another device, use **Copy host link** on the Stage and keep it private.
+There is one room, and everyone in it is equal. There is no host. The home page shows the room live, and every link
+or QR code leads there. Put any computer on the speakers and join like everyone else.
 
-1. The host opens a **Stage** on a laptop plugged into the speakers. A plain beat starts, with no tune of its own:
-   the melody comes from the room.
-2. Guests scan the **QR code**. No account, no app to install, any phone.
-3. Guests can also **record two seconds of their voice**. It is tuned to the music and lands
-   on the field by itself. Any of your own dots can be dragged anywhere.
-4. Each guest gets **up to 10 dots**, fewer when more than 50 people share the room. One more replaces their oldest,
+1. Guests scan the **QR code** or open the link. No account, no app to install, any phone or computer. The music plays
+   at once, or after one tap if the browser asks for it, with a mute button for each person.
+2. A plain beat is always going, with no tune of its own: the melody comes from the room. Tap anywhere to add a dot.
+3. Anyone can **record two seconds of their voice** or **add a sound file**. It is tuned to the music, lands on the
+   field by itself, and everyone hears it. Your own dots can be dragged anywhere, and their height picks the note.
+4. Each person gets **up to 10 dots**, fewer when more than 50 people share the room. One more replaces their oldest,
    so nobody takes over. At **500 dots** the room thins out to 50 over half a minute, and then fills up again.
-5. The host can **add sounds**: record a voice, choose audio files or drop them on the canvas. Any sound is tuned to
-   the music, and its height on the canvas picks the note.
-6. The host picks one of five genres, can add dots too, and can move anyone's. Everything else is automatic: a built-in
-   conductor moves through grooves, lifts and breakdowns, always at a steady tempo.
-7. The host **records** it: a full take with an intro and closing, or a one-minute loop.
+5. **The room votes.** Vote for one of five genres and everyone sees the count. When half the people here want the same
+   one, the music morphs into it. **Clear all** empties the canvas the same way.
+6. Anyone can **record** the room on their own device: a full take with an intro and closing, or a one-minute loop.
 
-A room never stops: the Stage has no stop or mute button. Everyone who joins hears the music too, at once or after
-one tap if their browser asks for it, with a mute button of their own. Headphones work best. On a computer, guests
-see the same screen as the Stage, with the dancing tiger and the QR code. On a phone, **Invite** shows both.
-Everyone sees each other's cursors move as they join and tap.
+A built-in conductor does the rest, moving through grooves, lifts and breakdowns at a steady tempo. Everyone sees each
+other's cursors move. On a computer the dancing tiger and QR code are beside the canvas. On a phone, **Invite** shows both.
 
 ## The math
 
@@ -74,12 +70,12 @@ Next.js and Tone.js (Web Audio) on Vercel, with Supabase for everything shared:
 
 - **Auth:** anonymous sign-in, so guests join from a QR code with no account.
 - **Postgres:** rooms, players, dots and recordings. Triggers enforce the dot limits, and functions
-  handle joining, hosting and keeping to one open room.
-- **Row Level Security:** guests can only change their own dots, only the host can run the room, and voice
-  recordings are readable only by their owner and the host.
-- **Realtime:** private Broadcast channels carry taps, live cursors, the beat position and the crowd.
-  A database trigger sends each tap to the Stage.
-- **Storage:** private voice notes, and recorded takes with share links.
+  handle joining, counting votes and keeping to one room.
+- **Row Level Security:** people can only change their own dots, nobody can change the room alone, and a sound
+  can be played only by people in the room, while it is on the canvas.
+- **Realtime:** private Broadcast channels carry live cursors and say when something changed. Each device then reads
+  the room, and works out the position of the song from the server's clock.
+- **Storage:** voice notes and added sounds.
 
 ## Run it locally
 
@@ -88,7 +84,7 @@ npm install
 cp .env.example .env.local   # add your Supabase URL and publishable key
 npm run dev
 npm test                     # the harmony, scheduling and voice math
-npm run check:backend        # the live database rules, with real anonymous users. Needs no open room
+npm run check:rules          # votes, limits and permissions, on a throwaway local Postgres
 ```
 
 Open `/lab` to render every genre with 0, 10 and 70 random people and compare the mixes.

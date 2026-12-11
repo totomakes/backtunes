@@ -1,0 +1,234 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import type { TakeProgress } from "@/audio/engine";
+import { STARTERS } from "@/audio/scheduler";
+import { phaseAt } from "@/audio/song";
+import { MAX_DOTS } from "@/audio/types";
+import { vibeOf } from "@/audio/vibes";
+import { Field } from "@/board/Field";
+import { ClearVote, GenreVote } from "@/components/Ballot";
+import { Dancer } from "@/components/Dancer";
+import { CopyLink, InviteSheet, TigerQr } from "@/components/Invite";
+import { Takes } from "@/components/Takes";
+import { playerColor } from "@/lib/room";
+import { useListen } from "@/lib/useListen";
+import { useMyDots } from "@/lib/useMyDots";
+import { useRoom } from "@/lib/useRoom";
+import { useSamples } from "@/lib/useSamples";
+import { useVoiceNote } from "@/lib/useVoiceNote";
+
+const PHASES: Record<TakeProgress["phase"], string> = {
+  waiting: "Recording starts on the next bar",
+  intro: "Recording the intro",
+  crowd: "Recording the room",
+  closing: "Recording the closing",
+  recording: "Recording the loop",
+  saving: "Saving",
+};
+const VOICE = { idle: "Record your voice", asking: "Allow the microphone", recording: "Recording. Tap to stop", working: "Tuning your voice" };
+const count = (n: number, one: string, many: string) => <><strong>{n}</strong> {n === 1 ? one : many}</>;
+
+/** The one screen, the same for everybody. Nobody is the host: the room decides by vote. */
+export function Room({ code }: { code: string }) {
+  const announcer = useRef<() => void>(() => {});
+  const my = useMyDots(useCallback(() => announcer.current(), []));
+  const { mine, setNote, forget } = my;
+  const { room, me, state, others, error, online, songTick, announce, vote, point, readCursors } = useRoom(code, my.sync);
+  useEffect(() => { announcer.current = announce; }, [announce]);
+  const limit = state?.limit ?? MAX_DOTS;
+  const song = state?.song;
+
+  const placed = others.length + mine.length;
+  // Four soft starter notes keep an empty room from being silent.
+  const shown = useMemo(() => (placed < STARTERS.length ? [...STARTERS, ...others] : others), [others, placed]);
+  const everyone = useMemo(() => [...shown, ...mine], [shown, mine]);
+  const listen = useListen(song, songTick, everyone);
+  const { position } = listen;
+  const tick = useCallback(() => position() ?? songTick(), [position, songTick]);
+  const beam = useCallback(() => { const t = tick(); return t === null ? null : phaseAt(t); }, [tick]);
+
+  // What the room decided, also when someone else cast the last vote.
+  const vibe = song?.vibe;
+  const cleared = state?.cleared;
+  const before = useRef<{ vibe?: string; cleared?: number | null }>({});
+  useEffect(() => {
+    if (!vibe) return;
+    const was = before.current;
+    before.current = { vibe, cleared };
+    if (!was.vibe) return;
+    if (was.vibe !== vibe) setNote(`The room chose ${vibeOf(vibe).name}. Here it comes.`);
+    if (was.cleared !== cleared) { forget(); setNote("The room voted to clear the canvas."); }
+  }, [vibe, cleared, setNote, forget]);
+
+  const cast = async (choice: string) => {
+    const after = await vote(choice);
+    if (!after) return setNote("Your vote did not go through. Try again.");
+    if (after.song.vibe !== vibe || after.cleared !== cleared) return;
+    const missing = after.need - (after.votes[choice] ?? 0);
+    const what = choice === "clear" ? "the canvas clears" : "the music changes";
+    setNote(!after.mine.includes(choice) ? "You took your vote back."
+      : missing > 0 ? `You voted. ${missing} more ${missing === 1 ? "vote" : "votes"} and ${what}.`
+        : `${vibeOf(choice).name} is next, once this change is done.`);
+  };
+
+  // A new sound lands just ahead of the beam, so it is heard almost at once. Sung notes go to the
+  // melody, claps and beatbox to the sparkle. From there it can be dragged anywhere.
+  const roomId = room?.id;
+  const { add } = my;
+  const put = useCallback((x: number, y: number, clip?: string) => { if (roomId) void add(roomId, limit, x, y, clip); }, [add, roomId, limit]);
+  const ahead = useCallback(() => Math.min(0.95, Math.max(0.05, ((beam() ?? Math.random()) + 0.15) % 1)), [beam]);
+  const voice = useVoiceNote(roomId, me?.id, (clip, melodic) => put(ahead(), melodic ? 0.34 + Math.random() * 0.16 : 0.14, clip));
+  const samples = useSamples(roomId, me?.id, useCallback((clip, at) => put(at?.x ?? ahead(), at?.y ?? 0.34 + Math.random() * 0.16, clip), [put, ahead]));
+  const picker = useRef<HTMLInputElement>(null);
+  const [dropping, setDropping] = useState(false);
+
+  const [inviting, setInviting] = useState(false);
+  const closeInvite = useCallback(() => setInviting(false), []);
+  const [more, setMore] = useState(false);
+  // A finished recording is worth showing. On a computer it appears in the side panel.
+  const takes = listen.saved.length;
+  const [seenTakes, setSeenTakes] = useState(0);
+  if (takes !== seenTakes) { setSeenTakes(takes); setMore(true); }
+  const origin = useSyncExternalStore(() => () => {}, () => location.origin, () => "");
+
+  if (error) {
+    return (
+      <main className="grid min-h-dvh place-content-center gap-5 p-6 text-center">
+        <p className="max-w-sm text-xl">{error}</p>
+        <div className="flex flex-wrap justify-center gap-2">
+          <Link className="btn btn-main" href="/">Go to the start page</Link>
+          <button className="btn" onClick={() => location.reload()}>Try again</button>
+        </div>
+      </main>
+    );
+  }
+  if (!room || !me || !state) return <main className="grid min-h-dvh place-content-center text-muted">Joining the room</main>;
+
+  const link = `${origin}/j/${room.code}`;
+  const color = playerColor(me.number);
+  const { take } = listen;
+  const voiceBusy = voice.state !== "idle";
+
+  const status = take ? <span className="font-semibold text-live">{PHASES[take.phase]}{take.phase !== "saving" && take.phase !== "waiting" && `, bar ${take.bar + 1} of ${take.bars}`}</span>
+    : !online ? <span className="text-live">Reconnecting. The music keeps playing.</span>
+      : voice.note || samples.note || (samples.busy && `Adding ${samples.busy}`) || listen.problem || my.note
+        || (mine.length === 0 ? "Tap anywhere. Left to right is time, low to high is pitch."
+          : `${mine.length} of ${limit} dots. Drag yours to move them, tap one to remove it.`);
+
+  const voiceButton = (
+    <button className={`btn ${voice.state === "recording" ? "btn-live" : ""} flex-1 whitespace-nowrap max-md:px-3 md:flex-none`} disabled={voice.state === "working" || voice.state === "asking" || !!take}
+      onClick={voice.state === "recording" ? voice.stop : async () => {
+        // The microphone must not record this device's own music.
+        listen.hold();
+        await voice.record();
+        listen.release();
+      }}>{VOICE[voice.state]}</button>
+  );
+  const takeButtons = (
+    <>
+      <button className="btn whitespace-nowrap" disabled={!listen.on || voiceBusy} onClick={() => { listen.record("full"); setMore(false); }}>Record full take</button>
+      <button className="btn whitespace-nowrap" disabled={!listen.on || voiceBusy} onClick={() => { listen.record("loop"); setMore(false); }}>Record 1-min loop</button>
+    </>
+  );
+  const fileButton = <button className="btn whitespace-nowrap" disabled={!!samples.busy || voiceBusy} onClick={() => picker.current?.click()}>Add a sound file</button>;
+  const clearButton = <ClearVote poll={state} empty={!placed} onVote={() => void cast("clear")} />;
+
+  return (
+    <main className="relative grid h-dvh grid-cols-1 grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden md:grid-cols-[minmax(0,1fr)_clamp(12rem,22vw,22rem)] md:grid-rows-[minmax(0,1fr)_auto]">
+      {listen.needsTap && (
+        // The tap itself turns the sound on (useListen hears every tap). This stops it from also placing a dot.
+        <button className="absolute inset-0 z-20 grid cursor-pointer place-items-center bg-ink/80">
+          <span className="btn btn-main pointer-events-none min-h-16 px-10 text-xl">Tap to join the music</span>
+        </button>
+      )}
+      {inviting && <InviteSheet link={link} tick={tick} onClose={closeInvite} />}
+      <input ref={picker} type="file" accept="audio/*" multiple hidden onChange={(e) => { setMore(false); void samples.addFiles([...(e.target.files ?? [])]); e.target.value = ""; }} />
+
+      <header className="flex items-center gap-3 px-3 pt-2 md:hidden">
+        <span className="size-4 shrink-0 rounded-full" style={{ background: color }} />
+        <div className="min-w-0 py-2">
+          <h1 className="font-bold whitespace-nowrap">Player {me.number}</h1>
+          <p className="truncate text-sm text-muted">{state.people} here, {placed} {placed === 1 ? "dot" : "dots"}</p>
+        </div>
+        {/* Stands on the edge of the field. */}
+        <Dancer tick={tick} className="ml-auto w-14 shrink-0 self-end" />
+        <button className="btn shrink-0 px-4" onClick={() => setInviting(true)}>Invite</button>
+      </header>
+
+      <div className="relative min-h-0 min-w-0"
+        onDragOver={(e) => { e.preventDefault(); setDropping(true); }}
+        onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false); }}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDropping(false);
+          const box = e.currentTarget.getBoundingClientRect();
+          if (e.dataTransfer.files.length) void samples.addFiles([...e.dataTransfer.files], { x: (e.clientX - box.left) / box.width, y: (e.clientY - box.top) / box.height });
+        }}>
+        <Field className="absolute inset-0 size-full" dots={shown} mine={mine} beam={beam} hits={listen.on ? listen.hits : undefined} energy={listen.energy}
+          cursors={readCursors} onCursor={point} onTap={put} onTapDot={my.remove} onMove={my.move}
+          label={`Open field with ${placed} dots. You have ${mine.length} of ${limit}. Tap anywhere to add one.`} />
+        {dropping && <p className="pointer-events-none absolute inset-3 grid place-items-center rounded-3xl border-2 border-dashed border-cream bg-ink/70 text-xl font-bold">Drop your sound here</p>}
+        <button onClick={listen.toggleMute} aria-pressed={listen.muted} aria-label={listen.muted ? "Turn sound on" : "Mute"}
+          className="absolute right-3 top-3 grid size-12 cursor-pointer place-items-center rounded-full border border-line bg-ink/70 text-cream">
+          <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor" />
+            {listen.muted ? <path d="m16 9.5 5 5m0-5-5 5" /> : <path d="M15.5 9a4.2 4.2 0 0 1 0 6M18.5 6.5a7.8 7.8 0 0 1 0 11" />}
+          </svg>
+        </button>
+        {more && (
+          <section role="dialog" aria-label="More" className="absolute inset-x-3 bottom-3 z-10 max-h-[calc(100%-1.5rem)] overflow-y-auto rounded-3xl border border-line bg-ink/95 p-4 md:hidden">
+            <div className="grid grid-cols-1 gap-2">
+              <Takes saved={listen.saved} />
+              {!take && takeButtons}
+              {fileButton}
+              {clearButton}
+              <button className="btn btn-main" onClick={() => setMore(false)}>Close</button>
+            </div>
+          </section>
+        )}
+      </div>
+
+      <aside className="hidden min-h-0 flex-col justify-center-safe gap-4 overflow-y-auto p-6 md:flex">
+        <div className="shrink-0"><TigerQr link={link} tick={tick} /><CopyLink link={link} className="mt-3" /></div>
+        <div>
+          <p className="text-[clamp(1.5rem,2.6vw,2.5rem)] leading-tight font-extrabold text-balance">Scan to play</p>
+          <p className="mt-1">{count(state.people, "person", "people")}, {count(placed, "dot", "dots")}</p>
+        </div>
+        <Takes saved={listen.saved} />
+      </aside>
+
+      <footer className="flex flex-col gap-3 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:col-span-2 md:px-6 md:max-xl:[&_.btn]:px-3 md:max-xl:[&_.btn]:text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+          <div className="w-full min-w-0 md:w-auto"><GenreVote poll={state} playing={state.song.vibe} onVote={(id) => void cast(id)} /></div>
+          <div className="flex w-full items-center gap-1.5 md:hidden lg:flex lg:w-40" aria-hidden>
+            {Array.from({ length: Math.max(limit, mine.length) }, (_, i) => (
+              <span key={i} className={`h-2 flex-1 rounded-full ${i < mine.length ? "bg-cream" : "bg-line"}`} />
+            ))}
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <p className="hidden items-center gap-2 font-bold whitespace-nowrap md:flex"><span className="size-4 rounded-full" style={{ background: color }} />Player {me.number}</p>
+          <p className="min-h-10 w-full text-sm text-muted md:min-h-0 md:w-auto md:min-w-48 md:flex-1" role="status">{status}</p>
+          <div className="flex w-full flex-wrap gap-2 xl:w-auto">
+            {take ? (
+              <>
+                {take.kind === "full" && take.phase === "crowd" && <button className="btn flex-1 whitespace-nowrap md:flex-none" onClick={listen.finishTake}>Go to the closing</button>}
+                {take.phase !== "saving" && <button className="btn flex-1 md:flex-none" onClick={listen.cancelTake}>Cancel</button>}
+              </>
+            ) : (
+              <>
+                {voiceButton}
+                <div className="hidden md:contents">{fileButton}{takeButtons}{clearButton}</div>
+                <button className="btn flex-col gap-0 leading-tight md:hidden" aria-expanded={more} onClick={() => setMore(!more)}>
+                  More{!!state.votes.clear && <span className="text-xs font-normal">{state.votes.clear}/{state.need} to clear</span>}
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      </footer>
+    </main>
+  );
+}
