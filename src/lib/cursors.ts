@@ -25,27 +25,35 @@ export const cursorTopic = (roomId: string) => `cursor:${roomId}`;
 export const pack = (c: Cursor): PackedCursor => [c.n, Math.round(c.x * 1000), Math.round(c.y * 1000)];
 export const unpack = ([n, x, y]: PackedCursor, at: number): Cursor => ({ n, x: x / 1000, y: y / 1000, at });
 
-/** Phone side: sends this person's pointer to the Stage, as often as the room size allows. */
+/**
+ * Phone side: sends this person's pointer to the Stage, as often as the room size allows.
+ * Goes over HTTP without joining the channel: joining would need read access, and then every
+ * phone would receive every raw movement.
+ */
 export function useCursorSender(roomId: string | undefined, number: number | undefined, people: number) {
+  const state = useRef({ last: 0, busy: false, next: null as { x: number; y: number } | null });
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const channel = useRef<RealtimeChannel | null>(null);
-  const ready = useRef(false);
-  const last = useRef(0);
-  const later = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // About a third of a room moves at the same moment.
-  const gap = paceFor(people / 3, 0.25, 70);
+  const gap = paceFor(people / 3, 0.25, 120);
 
   const send = useCallback((x: number, y: number) => {
     if (!number) return;
-    clearTimeout(later.current);
-    const go = () => {
-      if (!ready.current) return;
-      last.current = Date.now();
-      channel.current?.send({ type: "broadcast", event: "at", payload: pack({ n: number, x, y, at: 0 }) });
+    const s = state.current;
+    s.next = { x, y };
+    // One request at a time, always ending on the newest position.
+    const go = async () => {
+      const at = s.next;
+      if (!at || s.busy || !channel.current) return;
+      s.next = null;
+      s.busy = true;
+      s.last = Date.now();
+      await channel.current.httpSend("at", { c: pack({ n: number, ...at, at: 0 }) }).catch(() => {});
+      s.busy = false;
+      if (s.next) timer.current = setTimeout(go, Math.max(0, s.last + gap - Date.now()));
     };
-    // Always deliver the final position, even when it comes too soon after the previous one.
-    const wait = last.current + gap - Date.now();
-    if (wait <= 0) go();
-    else later.current = setTimeout(go, wait);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(go, Math.max(0, s.last + gap - Date.now()));
   }, [number, gap]);
 
   const hello = useRef(send);
@@ -54,15 +62,11 @@ export function useCursorSender(roomId: string | undefined, number: number | und
     if (!roomId || !number) return;
     const ch = db().channel(cursorTopic(roomId), { config: { private: true } });
     channel.current = ch;
-    ch.subscribe((s) => {
-      const first = !ready.current && s === "SUBSCRIBED";
-      ready.current = s === "SUBSCRIBED";
-      // Show up on arrival, before the first touch.
-      if (first) hello.current(0.2 + Math.random() * 0.6, 0.2 + Math.random() * 0.6);
-    });
+    // Show up on arrival, before the first touch.
+    hello.current(0.2 + Math.random() * 0.6, 0.2 + Math.random() * 0.6);
     return () => {
-      ready.current = false;
-      clearTimeout(later.current);
+      channel.current = null;
+      clearTimeout(timer.current);
       db().removeChannel(ch);
     };
   }, [roomId, number]);

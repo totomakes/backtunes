@@ -150,7 +150,7 @@ export function Stage({ code }: { code: string }) {
     const ch = db().channel(roomTopic(roomId), { config: { private: true } });
     const ears = db().channel(cursorTopic(roomId), { config: { private: true } })
       .on("broadcast", { event: "at" }, ({ payload }) => {
-        const c = unpack(payload as PackedCursor, Date.now());
+        const c = unpack(payload.c as PackedCursor, Date.now());
         pointers.current.set(c.n, c);
       })
       .subscribe();
