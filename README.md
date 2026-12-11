@@ -32,11 +32,12 @@ The result is background music that the people in the room are making together.
    on the field by itself. Any of your own dots can be dragged anywhere.
 4. Each guest gets **10 dots**. The 11th replaces their oldest, so nobody takes over.
 5. The host picks a genre and can add dots too. Everything else is automatic: a built-in
-   conductor moves through grooves, lifts, double-time bursts and breakdowns.
+   conductor moves through grooves, lifts and breakdowns, always at a steady tempo.
 6. The host **records** it: a full take with an intro and closing, or a one-minute loop.
 
-Only the Stage makes sound. Phones are controllers, because 70 phone speakers slightly out of
-time would be the exact chaos this app is meant to remove.
+The Stage plays through the room speakers. Guests can also turn on sound on their own phone,
+which is best with headphones: many phone speakers slightly out of time would bring the chaos back.
+Everyone sees each other's cursors move as they join and tap.
 
 ## The math
 
@@ -51,7 +52,7 @@ time would be the exact chaos this app is meant to remove.
 | Someone never being heard | When a layer is full, dots take turns from one loop to the next. A unit test checks that every dot gets played. |
 | Getting too loud | Each voice is scaled by `1/√n`, then the mix goes through a compressor and limiter. |
 | It gets repetitive | A conductor changes the section every 8 bars and varies the drums every bar. |
-| Off-key voices | Voice notes are pitch-detected, flattened to a steady tone, then re-tuned to each chord. |
+| Off-key voices | Voice notes are re-sung on one steady note from the current chord. The height of the dot picks which note, so dragging a voice up or down changes what it sings. |
 
 The code: [`field.ts`](src/audio/field.ts) (place to timing and height),
 [`harmony.ts`](src/audio/harmony.ts) (height to pitch), [`scheduler.ts`](src/audio/scheduler.ts)

@@ -36,7 +36,7 @@ export interface Vibe {
   drums: Drums;
   /** Which set of instruments plays the dots. */
   kit: "synth" | "cumbia";
-  /** No double time, no drum rolls. */
+  /** No busy sections, no drum rolls. */
   calm: boolean;
   /** 0-1, delays every second 16th. */
   swing: number;

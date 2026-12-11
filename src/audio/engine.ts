@@ -1,10 +1,10 @@
 import * as Tone from "tone";
-import { midiToHz, pitchTable } from "./harmony";
+import { melodyPool, midiToHz, pitchTable } from "./harmony";
 import { planLoop, type Voice } from "./scheduler";
 import { STEPS_PER_BAR, type Dot, type Lane, type Seat } from "./types";
 import { seat } from "./field";
 import { vibeOf, type Vibe } from "./vibes";
-import { tuneRate } from "./voice";
+import { VOICED_SHARE, VOICE_RATE, analyseVoice, decodeWav, singAt, voiceNote, type Voice as Singer } from "./voice";
 import { SECTION_BARS, drumsAt, sectionAt, type Section } from "./conductor";
 import { Tape } from "./tape";
 import { Drumkit, KITS, playNote, type Patch } from "./patches";
@@ -23,10 +23,11 @@ export interface Score {
   beat: boolean;
 }
 
-export interface Clip {
-  buffer: Tone.ToneAudioBuffer;
-  hz: number;
+interface Clip {
+  singer: Singer;
   melodic: boolean;
+  /** The clip sung on each note it has needed so far. Key 0 is the untouched recording. */
+  takes: Map<number, Tone.ToneAudioBuffer>;
 }
 
 export interface TakeProgress {
@@ -49,13 +50,14 @@ const TAIL_SECONDS = 3.5;
 /** Most voice notes sounding together. A new one fades out the oldest. */
 const MAX_CLIPS = 3;
 const OPEN = 18000;
+const GLIDE_SECONDS = 4;
 /** Make-up gain after the compressor. */
 const LEVEL = 1.6;
 
 /** A faint triangle tone under sung notes, gluing the voice to the chord. */
 const SHIMMER: Patch = { oscs: [{ type: "triangle", ratio: 1 }], peak: 0.11, attack: 0.02, length: 0.6 };
 /** Longest a voice note rings, so a crowd of them stays clear. */
-const CLIP_SECONDS = 0.95;
+const CLIP_SECONDS = 1.8;
 
 /** Reverb impulse: two seconds of decaying stereo noise. Built in code, so nothing to download. */
 function impulse(seconds: number, decay: number): Tone.ToneAudioBuffer {
@@ -95,7 +97,7 @@ export class Engine {
   private hits: Hit[] = [];
   private marks: { time: number; step: number; bar: number; tick: number }[] = [];
   private clips = new Map<string, Clip>();
-  private ringing: { source: Tone.ToneBufferSource; hz: number; row: number; until: number }[] = [];
+  private ringing: { source: Tone.ToneBufferSource; clip: Clip; midi: number; up: number; until: number }[] = [];
 
   private master = new Tone.Gain(1);
   private sweep = new Tone.Filter({ frequency: OPEN, type: "lowpass", rolloff: -24 });
@@ -267,7 +269,7 @@ export class Engine {
     const length = SECTION_BARS * STEPS_PER_BAR;
     const n = Math.floor(tick / length);
     this.section = sectionAt(n, this.seed, this.vibe);
-    const into = (tick - n * length) * this.section.speed;
+    const into = tick - n * length;
     this.lap = n * 1000 + Math.floor(into / this.steps);
     this.lapStep = into % this.steps;
     this.dirty = true;
@@ -283,9 +285,28 @@ export class Engine {
     this.dirty = true;
   }
 
-  async addClip(id: string, data: ArrayBuffer, hz: number, melodic: boolean) {
-    const audio = await Tone.getContext().decodeAudioData(data);
-    this.clips.set(id, { buffer: new Tone.ToneAudioBuffer(audio), hz, melodic });
+  addClip(id: string, data: ArrayBuffer) {
+    const singer = analyseVoice(decodeWav(data));
+    this.clips.set(id, { singer, melodic: singer.hz > 0 && singer.voiced >= VOICED_SHARE, takes: new Map() });
+  }
+
+  /** The clip sung on a note, made once and kept. */
+  private sungOn(clip: Clip, midi: number): Tone.ToneAudioBuffer {
+    let take = clip.takes.get(midi);
+    if (!take) {
+      const { singer } = clip;
+      const data = midi ? singAt(singer, midiToHz(midi)) : singer.samples;
+      const buffer = this.ctx.createBuffer(1, data.length, VOICE_RATE);
+      buffer.getChannelData(0).set(data);
+      take = new Tone.ToneAudioBuffer(buffer);
+      clip.takes.set(midi, take);
+    }
+    return take;
+  }
+
+  private noteFor(clip: Clip, up: number, bar: number) {
+    if (!clip.melodic) return 0;
+    return voiceNote(melodyPool(this.vibe.chords[bar % 4], this.vibe.scale), clip.singer.hz, up);
   }
 
   hasClip(id: string) {
@@ -302,11 +323,11 @@ export class Engine {
     const m = this.marks[0];
     if (!m || m.time > now) return null;
     const into = Math.min(1, (now - m.time) / this.stepSeconds);
-    return { phase: ((m.step + into) / this.steps) % 1, tick: m.tick + into / this.section.speed };
+    return { phase: ((m.step + into) / this.steps) % 1, tick: m.tick + into };
   }
 
   private get stepSeconds() {
-    return 15 / this.tempo / this.section.speed;
+    return 15 / this.tempo;
   }
 
   /** Seconds for the beam to cross the field once. */
@@ -323,7 +344,7 @@ export class Engine {
   }
 
   get tempo() {
-    return this.vibe.bpm;
+    return Tone.getTransport().bpm.value;
   }
 
   // Recording -------------------------------------------------------------
@@ -440,12 +461,21 @@ export class Engine {
 
   // Sound -----------------------------------------------------------------
 
+  /** While playing, the tempo glides over about two bars. A jump makes everyone's dots stumble. */
   private applyTempo() {
     const t = Tone.getTransport();
-    t.bpm.value = this.tempo;
-    t.swing = this.vibe.swing;
+    const { bpm, swing } = this.vibe;
+    const echo = (60 / bpm) * 0.75; // dotted eighth
+    if (t.state === "started") {
+      t.bpm.rampTo(bpm, GLIDE_SECONDS);
+      this.delay.delayTime.rampTo(echo, GLIDE_SECONDS);
+    } else {
+      t.bpm.cancelScheduledValues(0);
+      t.bpm.value = bpm;
+      this.delay.delayTime.value = echo;
+    }
+    t.swing = swing;
     t.swingSubdivision = "16n";
-    this.delay.delayTime.value = (60 / this.tempo) * 0.75; // dotted eighth
   }
 
   private applyVibe() {
@@ -455,7 +485,7 @@ export class Engine {
   }
 
   private get steps() {
-    return this.section.lapBars * STEPS_PER_BAR;
+    return STEPS_PER_BAR;
   }
 
   private planFor(loop: number): Voice[][] {
@@ -486,16 +516,12 @@ export class Engine {
     }
     const resting = bar < this.restUntilBar;
 
-    const speed = this.section.speed;
-    for (let k = 0; k < speed; k++) {
-      const when = time + (k * sixteenth) / speed;
-      this.marks.push({ time: when, step: this.lapStep, bar, tick: tick + k / speed });
-      const plan = this.planFor(this.lap);
-      if (!resting) this.playCrowd(plan[this.lapStep], this.lapStep, bar, when, sixteenth / speed);
-      if (++this.lapStep >= this.steps) {
-        this.lapStep = 0;
-        this.lap++;
-      }
+    this.marks.push({ time, step: this.lapStep, bar, tick });
+    const plan = this.planFor(this.lap);
+    if (!resting) this.playCrowd(plan[this.lapStep], this.lapStep, bar, time, sixteenth);
+    if (++this.lapStep >= this.steps) {
+      this.lapStep = 0;
+      this.lap++;
     }
     if (!resting) this.playGroove(step, bar, time, sixteenth);
     if (this.marks.length > 256) this.marks.splice(0, 128);
@@ -535,8 +561,10 @@ export class Engine {
       const gain = v.gain * (step % 4 === 0 ? 1 : step % 2 === 0 ? 0.9 : 0.8);
       const clip = v.clipId ? this.clips.get(v.clipId) : undefined;
       if (clip) {
-        this.playClip(clip, v.row, hz, gain, time);
-        if (clip.melodic) playNote(this.ctx, this.toReverb, SHIMMER, hz, gain, time);
+        const up = 1 - (v.dots.find((d) => d.clipId === v.clipId)?.y ?? 0.5);
+        const midi = this.noteFor(clip, up, bar);
+        this.playClip(clip, midi, up, gain, time);
+        if (midi) playNote(this.ctx, this.toReverb, SHIMMER, midiToHz(midi), gain, time);
       } else {
         playNote(this.ctx, this.lanes[v.lane], kit[v.lane], hz, gain, time, v.brightness);
       }
@@ -544,24 +572,23 @@ export class Engine {
     }
   }
 
-  private playClip(clip: Clip, row: number, hz: number, gain: number, time: number) {
+  private playClip(clip: Clip, midi: number, up: number, gain: number, time: number) {
     this.ringing = this.ringing.filter((r) => r.until > time);
     while (this.ringing.length >= MAX_CLIPS) this.ringing.shift()!.source.stop(time + 0.06);
-    const rate = clip.melodic ? tuneRate(clip.hz, hz) : 1;
-    const seconds = Math.min(clip.buffer.duration / rate, CLIP_SECONDS);
-    const amp = new Tone.Gain({ context: this.ctx, gain: gain * 0.55 }).connect(clip.melodic ? this.sung : this.snap);
-    const source = new Tone.ToneBufferSource({ context: this.ctx, url: clip.buffer, playbackRate: rate, fadeIn: 0.005, fadeOut: 0.08 }).connect(amp);
+    const buffer = this.sungOn(clip, midi);
+    const seconds = Math.min(buffer.duration, CLIP_SECONDS);
+    const amp = new Tone.Gain({ context: this.ctx, gain: gain * 0.6 }).connect(midi ? this.sung : this.snap);
+    const source = new Tone.ToneBufferSource({ context: this.ctx, url: buffer, fadeIn: 0.005, fadeOut: 0.08 }).connect(amp);
     source.onended = () => { source.dispose(); amp.dispose(); };
-    source.start(time, 0, seconds * rate);
-    this.ringing.push({ source, hz: clip.melodic ? clip.hz : 0, row, until: time + seconds });
+    source.start(time, 0, seconds);
+    this.ringing.push({ source, clip, midi, up, until: time + seconds });
   }
 
-  /** A voice note still sounding when the chord changes glides to its new note. */
+  /** A voice still sounding when the chord changes slides to its new note. */
   private retuneRinging(bar: number, time: number) {
     for (const r of this.ringing) {
-      if (r.hz && r.until > time) {
-        r.source.playbackRate.setTargetAtTime(tuneRate(r.hz, midiToHz(this.pitches[bar % 4][r.row])), time, 0.02);
-      }
+      if (!r.midi || r.until <= time) continue;
+      r.source.playbackRate.setTargetAtTime(2 ** ((this.noteFor(r.clip, r.up, bar) - r.midi) / 12), time, 0.02);
     }
   }
 }

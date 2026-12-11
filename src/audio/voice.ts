@@ -1,6 +1,6 @@
 /**
- * Voice notes: clean up, find the pitch, flatten it, and re-tune it to the chord.
- * Runs on the phone before upload. Everything here works on mono samples at VOICE_RATE.
+ * Voice notes: clean up and find the pitch on the phone, then sing it back on any note.
+ * Everything here works on mono samples at VOICE_RATE.
  */
 
 export const VOICE_RATE = 16000;
@@ -10,8 +10,8 @@ const PEAK = 0.85;
 const FADE_SECONDS = 0.018;
 const MIN_HZ = 75;
 const MAX_HZ = 950;
-/** At or above this we treat the sound as sung; below it as percussion (claps, "tss"). */
-export const MELODIC_CONFIDENCE = 0.45;
+/** At least this share of the clip must have a pitch to count as sung or spoken. Claps have none. */
+export const VOICED_SHARE = 0.2;
 
 const rms = (x: Float32Array, from: number, to: number) => {
   let sum = 0;
@@ -86,102 +86,117 @@ export function yin(x: Float32Array, at: number, rate = VOICE_RATE, size = 1024)
   return { hz: rate / lag, confidence: Math.max(0, Math.min(1, 1 - b)) };
 }
 
-/** Pitch of a whole clip: YIN on its loudest window. */
-export function detectPitch(x: Float32Array, rate = VOICE_RATE): Pitch {
-  const size = 1024;
-  if (x.length < size) return { hz: 0, confidence: 0 };
-  let at = 0;
-  let loudest = -1;
-  for (let i = 0; i + size <= x.length; i += size >> 2) {
-    const level = rms(x, i, i + size);
-    if (level > loudest) [loudest, at] = [level, i];
-  }
-  return yin(x, at, rate, size);
+/** A voice cut into single pitch periods, ready to be sung on another note. */
+export interface Voice {
+  samples: Float32Array;
+  rate: number;
+  /** The typical pitch, as the middle value over the whole clip. 0 when there is none. */
+  hz: number;
+  /** 0-1, how much of the clip has a pitch. */
+  voiced: number;
+  marks: { at: number; period: number; voiced: boolean }[];
 }
 
-/**
- * The auto-tune: hold a wandering voice on one steady pitch without changing its length.
- * Pitch-synchronous overlap-add: cut the voice into two-period grains, then lay the same
- * grains back down at perfectly even spacing. Unvoiced parts (s, t, breath) pass through.
- */
-export function flattenPitch(x: Float32Array, hz: number, rate = VOICE_RATE): Float32Array {
+/** Follow the pitch every 10 ms and mark where each vibration of the voice starts. */
+export function analyseVoice(x: Float32Array, rate = VOICE_RATE): Voice {
+  const size = 1024;
   const hop = Math.round(rate * 0.01);
+  let peak = 0;
+  for (const v of x) peak = Math.max(peak, Math.abs(v));
   const track: number[] = [];
+  let loud = 0;
   for (let i = 0; i < x.length; i += hop) {
-    const p = yin(x, Math.max(0, Math.min(x.length - 1024, i - 512)), rate);
-    // Ignore octave errors and anything too noisy to have a pitch.
-    const ok = p.confidence > 0.6 && p.hz > hz / 1.8 && p.hz < hz * 1.8;
-    track.push(ok ? p.hz : 0);
+    const at = Math.max(0, Math.min(x.length - size, i - (size >> 1)));
+    if (rms(x, i, Math.min(x.length, i + hop)) < peak * 0.04) { track.push(0); continue; }
+    loud++;
+    const p = yin(x, at, rate, size);
+    track.push(p.confidence > 0.6 && p.hz >= MIN_HZ && p.hz <= MAX_HZ ? p.hz : 0);
   }
-  const hzAt = (i: number) => track[Math.min(track.length - 1, Math.max(0, Math.round(i / hop)))];
+  const found = track.filter(Boolean).sort((a, b) => a - b);
+  const hz = found.length ? found[found.length >> 1] : 0;
+  // Drop octave mistakes.
+  const steady = track.map((f) => (f > hz / 1.8 && f < hz * 1.8 ? f : 0));
+  const voiced = loud ? steady.filter(Boolean).length / loud : 0;
 
-  // Analysis marks: one per period, snapped to the local waveform peak.
-  const marks: { at: number; period: number; voiced: boolean }[] = [];
-  const idle = rate / hz;
+  const marks: Voice["marks"] = [];
+  const idle = rate / (hz || 150);
   let pos = 0;
   while (pos < x.length) {
-    const f = hzAt(pos);
+    const f = steady[Math.min(steady.length - 1, Math.round(pos / hop))];
     const period = f ? rate / f : idle;
     let at = Math.round(pos);
     if (f) {
+      // Snap to the local peak, so every grain starts at the same point of the wave.
       const reach = Math.floor(period * (marks.at(-1)?.voiced ? 0.2 : 0.5));
-      for (let i = Math.max(0, at - reach), hi = at + reach; i <= hi && i < x.length; i++) {
-        if (x[i] > x[at]) at = i;
-      }
+      for (let i = Math.max(0, at - reach), hi = at + reach; i <= hi && i < x.length; i++) if (x[i] > x[at]) at = i;
     }
     if (marks.length && at <= marks[marks.length - 1].at) at = Math.round(pos);
     marks.push({ at, period, voiced: !!f });
     pos = at + period;
   }
+  return { samples: x, rate, hz, voiced, marks };
+}
 
-  // Synthesis: even spacing at the target period.
+/**
+ * The auto-tune. Re-sings a voice on exactly `hz`: the same length, the same vowels, one steady
+ * note. It lays the single periods back down at the spacing of the new note (pitch-synchronous
+ * overlap-add). Changing playback speed instead would make high notes squeaky and short.
+ * Consonants have no pitch, so they pass through untouched.
+ */
+export function singAt({ samples: x, rate, marks }: Voice, hz: number): Float32Array {
   const out = new Float32Array(x.length);
   const weight = new Float32Array(x.length);
   let m = 0;
-  for (let t = marks[0]?.at ?? 0; t < x.length; ) {
+  for (let t = marks[0]?.at ?? x.length; t < x.length; ) {
     while (m + 1 < marks.length && Math.abs(marks[m + 1].at - t) <= Math.abs(marks[m].at - t)) m++;
-    const { at, period } = marks[m];
+    const { at, period, voiced } = marks[m];
     const half = Math.round(period);
+    const to = Math.round(t);
     for (let k = -half; k <= half; k++) {
       const src = at + k;
-      const dst = Math.round(t) + k;
+      const dst = to + k;
       if (src < 0 || dst < 0 || src >= x.length || dst >= x.length) continue;
       const w = 0.5 + 0.5 * Math.cos((Math.PI * k) / half);
       out[dst] += x[src] * w;
       weight[dst] += w;
     }
-    t += rate / hz;
+    t += voiced ? rate / hz : period;
   }
-  for (let i = 0; i < out.length; i++) if (weight[i] > 0.1) out[i] /= Math.max(weight[i], 0.5);
+  for (let i = 0; i < out.length; i++) out[i] /= Math.max(weight[i], 0.7);
   return out;
+}
+
+/**
+ * Which note a voice sings: its height on the field picks from the notes allowed over this chord,
+ * spread around the singer's own pitch. Bottom is about 8 semitones below it, top is an octave above.
+ */
+export function voiceNote(pool: number[], hz: number, up: number): number {
+  const own = 69 + 12 * Math.log2(hz / 440);
+  const notes: number[] = [];
+  for (let midi = Math.ceil(own - 8); midi <= own + 12; midi++) if (pool.includes(((midi % 12) + 12) % 12)) notes.push(midi);
+  return notes[Math.min(notes.length - 1, Math.max(0, Math.floor(up * notes.length)))];
 }
 
 export interface ProcessedVoice {
   samples: Float32Array;
   hz: number;
-  confidence: number;
   melodic: boolean;
 }
 
-/** The full phone-side pipeline. Returns null when the recording is silent or too short. */
+/** The phone-side pipeline. Returns null when the recording is silent or too short. */
 export function processVoice(raw: Float32Array, rate = VOICE_RATE): ProcessedVoice | null {
-  const clean = trimAndNormalize(raw, rate);
-  if (clean.length < rate * 0.06) return null;
-  const { hz, confidence } = detectPitch(clean, rate);
-  const melodic = confidence >= MELODIC_CONFIDENCE && hz > 0;
-  const samples = melodic ? trimAndNormalize(flattenPitch(clean, hz, rate), rate) : clean;
-  return { samples: samples.length ? samples : clean, hz, confidence, melodic };
+  const samples = trimAndNormalize(raw, rate);
+  if (samples.length < rate * 0.06) return null;
+  const { hz, voiced } = analyseVoice(samples, rate);
+  return { samples, hz, melodic: hz > 0 && voiced >= VOICED_SHARE };
 }
 
-/**
- * Playback rate that puts a clip sung at `hz` on the target note. The target is moved by
- * octaves until it is as close as possible, so the rate stays within 0.71-1.41 and
- * nobody turns into a chipmunk.
- */
-export function tuneRate(hz: number, targetHz: number): number {
-  if (!(hz > 0)) return 1;
-  const octaves = Math.log2(targetHz / hz);
-  return 2 ** (octaves - Math.round(octaves));
+/** Reads the mono 16-bit WAV made by encodeWav, keeping its own sample rate. */
+export function decodeWav(data: ArrayBuffer): Float32Array {
+  const v = new DataView(data);
+  const out = new Float32Array((data.byteLength - 44) >> 1);
+  for (let i = 0; i < out.length; i++) out[i] = v.getInt16(44 + i * 2, true) / 0x8000;
+  return out;
 }
 
 /** 16-bit PCM WAV. Every browser can decode it, so iPhone/Android format differences never reach the Stage. */

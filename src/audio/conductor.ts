@@ -2,16 +2,15 @@ import { STEPS_PER_BAR, type Lane } from "./types";
 import type { Vibe } from "./vibes";
 
 /**
- * The conductor. Nobody chooses tempo tricks, drops or busy parts: the app does, the way a
+ * The conductor. Nobody chooses drops, builds or busy parts: the app does, the way a
  * band would, so a board that stays the same never sounds the same for long.
  * Every 8 bars it picks a new section. Same seed, same journey.
+ *
+ * The beam never changes speed. Double time and two-bar laps were tried and dropped: people's
+ * dots suddenly ran faster or slower, which sounded like a mistake.
  */
 export interface Section {
   name: "groove" | "lift" | "wide" | "breakdown" | "drive";
-  /** Bars the beam takes to cross the field. A slower pass gives the same dots more room. */
-  lapBars: 1 | 2;
-  /** 2 = the beam crosses twice as fast. */
-  speed: 1 | 2;
   kick: boolean;
   /** Extra off-grid hats. */
   busyHats: boolean;
@@ -24,11 +23,11 @@ export interface Section {
 export const SECTION_BARS = 8;
 
 const SECTIONS: Record<Section["name"], Section> = {
-  groove: { name: "groove", lapBars: 1, speed: 1, kick: true, busyHats: false, density: { bass: 1, pad: 1, lead: 1, sparkle: 1 }, space: 1 },
-  lift: { name: "lift", lapBars: 1, speed: 2, kick: true, busyHats: true, density: { bass: 0.5, pad: 0.5, lead: 0.7, sparkle: 0.9 }, space: 1 },
-  wide: { name: "wide", lapBars: 2, speed: 1, kick: true, busyHats: false, density: { bass: 0.8, pad: 1.2, lead: 0.8, sparkle: 1 }, space: 1.3 },
-  breakdown: { name: "breakdown", lapBars: 2, speed: 1, kick: false, busyHats: false, density: { bass: 0.5, pad: 1.4, lead: 0.9, sparkle: 1.2 }, space: 1.7 },
-  drive: { name: "drive", lapBars: 1, speed: 1, kick: true, busyHats: true, density: { bass: 1.3, pad: 0.7, lead: 1.2, sparkle: 0.7 }, space: 0.8 },
+  groove: { name: "groove", kick: true, busyHats: false, density: { bass: 1, pad: 1, lead: 1, sparkle: 1 }, space: 1 },
+  lift: { name: "lift", kick: true, busyHats: true, density: { bass: 1, pad: 0.8, lead: 1.2, sparkle: 1.4 }, space: 1 },
+  wide: { name: "wide", kick: true, busyHats: false, density: { bass: 0.8, pad: 1.2, lead: 0.8, sparkle: 1 }, space: 1.3 },
+  breakdown: { name: "breakdown", kick: false, busyHats: false, density: { bass: 0.5, pad: 1.4, lead: 0.9, sparkle: 1.2 }, space: 1.7 },
+  drive: { name: "drive", kick: true, busyHats: true, density: { bass: 1.3, pad: 0.7, lead: 1.2, sparkle: 0.7 }, space: 0.8 },
 };
 
 /** A repeatable random number for a seed and a position. */
@@ -43,9 +42,9 @@ export function chance(seed: number, at: number): number {
 export function sectionAt(n: number, seed: number, vibe: Vibe): Section {
   let current = SECTIONS.groove;
   for (let i = 1; i <= n; i++) {
-    // Calm genres never go double time. A breakdown always lands back on a full beat.
+    // Calm genres skip the busy sections. A breakdown always lands back on a full beat.
     const pool = Object.values(SECTIONS).filter((s) =>
-      s.name !== current.name && (vibe.calm ? s.speed === 1 && s.name !== "drive" : true)
+      s.name !== current.name && (vibe.calm ? !s.busyHats : true)
       && !(current.name === "breakdown" && s.name === "wide"));
     current = pool[Math.floor(chance(seed, i) * pool.length)];
   }

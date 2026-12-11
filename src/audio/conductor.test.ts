@@ -7,6 +7,6 @@ it("keeps moving, never repeats a section, and keeps calm genres calm", () => {
     const tour = Array.from({ length: 20 }, (_, n) => sectionAt(n, seed, vibe));
     expect(tour[0].name).toBe("groove");
     tour.forEach((s, i) => i && expect(s.name).not.toBe(tour[i - 1].name));
-    if (vibe.calm) expect(tour.every((s) => s.speed === 1)).toBe(true);
+    if (vibe.calm) expect(tour.every((s) => !s.busyHats)).toBe(true);
   }
 });

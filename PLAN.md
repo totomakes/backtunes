@@ -360,7 +360,13 @@ time is short.
 - **Bass has three notes** (root, fifth, octave) and the chord layer can play all three of its notes.
 - **The host only picks a genre.** No tempo, volume, mute, double-time, step or fill controls.
   `src/audio/conductor.ts` varies all of that automatically.
-- **The base has no melody.** Drums, one low root note and a faint bed. The tune comes from dots.
+- **The base has no melody.** Drums only. The tune comes from dots.
+- **No sudden tempo changes.** Beam speed is constant; changing genre glides to the new tempo.
+- **Phones can play the music too**, if the guest chooses it on joining. Same engine, same dots,
+  aligned to the Stage's position. This replaces "the Stage is the only speaker" in section 1.
+- **Live cursors.** Phones send theirs to the Stage only; it sends one merged list to everyone,
+  paced to the plan's message limit (`NEXT_PUBLIC_REALTIME_BUDGET`).
+- **Voice notes place themselves** just ahead of the beam, and any own dot can be dragged.
 - **The host can place dots** from the Stage, and can add 10 pretend people who tap at random.
 - **The field fills the window** at every size. Dots stay round and in proportion.
 - Removed with the old controls: host remote, player list and kick. The database still supports

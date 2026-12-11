@@ -74,9 +74,9 @@ export function useListen(snap: { data: Snapshot; at: number } | null, dots: Dot
       const e = engine.current;
       if (!clipId || !e || e.hasClip(clipId)) continue;
       (async () => {
-        const { data: clip } = await db().from("clips").select("storage_path,hz,melodic").eq("id", clipId).single();
+        const { data: clip } = await db().from("clips").select("storage_path").eq("id", clipId).single();
         const { data: file } = clip ? await db().storage.from("voice-clips").download(clip.storage_path) : { data: null };
-        if (clip && file) await e.addClip(clipId, await file.arrayBuffer(), clip.hz, clip.melodic);
+        if (clip && file) e.addClip(clipId, await file.arrayBuffer());
       })().catch(() => {});
     }
   }, [dots, on]);
