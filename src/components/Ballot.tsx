@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { VIBE_LIST } from "@/audio/vibes";
 import type { RoomState } from "@/lib/room";
 
@@ -8,8 +8,11 @@ type Poll = Pick<RoomState, "votes" | "need" | "mine">;
 
 /** The button fills up as votes come in, and counts them. */
 const fill = (votes: number, need: number) =>
-  votes ? { backgroundImage: `linear-gradient(90deg, var(--color-line) ${(votes / need) * 100}%, transparent 0)` } : undefined;
-const tally = (votes: number, need: number) => votes > 0 && <span className="font-normal" aria-label={`${votes} of ${need} votes`}>{votes}/{need}</span>;
+  votes ? { backgroundImage: `linear-gradient(90deg, color-mix(in oklab, var(--color-sparkle) 24%, transparent) ${(votes / need) * 100}%, transparent 0)`, borderColor: "var(--color-sparkle)" } : undefined;
+/** The vote count, in the accent colour so it stands out from the buttons. */
+export const Tally = ({ votes, need, children }: { votes: number; need: number; children?: ReactNode }) => votes > 0 && (
+  <span className="rounded-full bg-sparkle px-1.5 text-xs leading-[1.15rem] font-bold text-ink tabular-nums" aria-label={`${votes} of ${need} votes`}>{votes}/{need}{children}</span>
+);
 
 /** Everyone picks the genre together: at half the people here, the music changes. */
 export function GenreVote({ poll, playing, onVote }: { poll: Poll; playing: string; onVote: (choice: string) => void }) {
@@ -22,8 +25,8 @@ export function GenreVote({ poll, playing, onVote }: { poll: Poll; playing: stri
         const votes = poll.votes[v.id] ?? 0;
         return (
           <button key={v.id} aria-current={now || undefined} aria-pressed={now ? undefined : poll.mine.includes(v.id)} onClick={() => !now && onVote(v.id)}
-            className={`btn col-span-2 flex-col gap-0 whitespace-nowrap px-1 text-sm leading-tight first-of-type:col-span-3 nth-of-type-2:col-span-3 md:flex-row md:gap-2 md:px-5 md:text-base ${now ? "btn-main cursor-default" : poll.mine.includes(v.id) ? "btn-on" : ""}`} style={now ? undefined : fill(votes, poll.need)}>
-            {v.name}{!now && tally(votes, poll.need)}
+            className={`btn col-span-2 flex-col gap-0 whitespace-nowrap px-1 text-sm leading-tight first-of-type:col-span-3 nth-of-type-2:col-span-3 gap-y-0.5 md:flex-row md:gap-2 md:px-5 md:text-base ${now ? "btn-main cursor-default" : poll.mine.includes(v.id) ? "btn-on" : ""}`} style={now ? undefined : fill(votes, poll.need)}>
+            {v.name}{!now && <Tally votes={votes} need={poll.need} />}
           </button>
         );
       })}
@@ -46,7 +49,7 @@ export function ClearVote({ poll, empty, onVote, className = "" }: { poll: Poll;
         setSure(false);
         onVote();
       }}>
-      {sure && decides ? "Tap again to clear" : <>Clear all{tally(votes, poll.need)}</>}
+      {sure && decides ? "Tap again to clear" : <>Clear all<Tally votes={votes} need={poll.need} /></>}
     </button>
   );
 }

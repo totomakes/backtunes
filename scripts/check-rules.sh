@@ -49,6 +49,7 @@ begin
 
   j := room_state(r);
   perform pg_temp.t('five people need three votes', (j->>'people')::int = 5 and (j->>'need')::int = 3, j::text);
+  perform pg_temp.t('and share 500 dots, 100 each', (j->>'limit')::int = 100, j::text);
   perform pg_temp.be(1); j := vote(r, 'cumbia');
   perform pg_temp.t('one vote shows and changes nothing', j->'votes'->>'cumbia' = '1' and j->'song'->>'vibe' = 'house' and j->'mine' ? 'cumbia', j::text);
   j := vote(r, 'cumbia');

@@ -6,9 +6,12 @@ import type { TakeProgress } from "@/audio/engine";
 import { STARTERS } from "@/audio/scheduler";
 import { phaseAt } from "@/audio/song";
 import { MAX_DOTS } from "@/audio/types";
+
+/** Up to this share, each dot gets its own mark. Beyond it, one bar fills up. */
+const MARKS = 12;
 import { vibeOf } from "@/audio/vibes";
 import { Field } from "@/board/Field";
-import { ClearVote, GenreVote } from "@/components/Ballot";
+import { ClearVote, GenreVote, Tally } from "@/components/Ballot";
 import { Dancer } from "@/components/Dancer";
 import { CopyLink, InviteSheet, TigerQr } from "@/components/Invite";
 import { Takes } from "@/components/Takes";
@@ -127,10 +130,7 @@ export function Room({ code }: { code: string }) {
       }}>{VOICE[voice.state]}</button>
   );
   const takeButtons = (
-    <>
-      <button className="btn whitespace-nowrap" disabled={!listen.on || voiceBusy} onClick={() => { listen.record("full"); setMore(false); }}>Record full take</button>
       <button className="btn whitespace-nowrap" disabled={!listen.on || voiceBusy} onClick={() => { listen.record("loop"); setMore(false); }}>Record 1-min loop</button>
-    </>
   );
   const fileButton = <button className="btn whitespace-nowrap" disabled={!!samples.busy || voiceBusy} onClick={() => picker.current?.click()}>Add a sound file</button>;
   const clearButton = <ClearVote poll={state} empty={!placed} onVote={() => void cast("clear")} />;
@@ -203,9 +203,13 @@ export function Room({ code }: { code: string }) {
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
           <div className="w-full min-w-0 md:w-auto"><GenreVote poll={state} playing={state.song.vibe} onVote={(id) => void cast(id)} /></div>
           <div className="flex w-full items-center gap-1.5 md:hidden lg:flex lg:w-40" aria-hidden>
-            {Array.from({ length: Math.max(limit, mine.length) }, (_, i) => (
+            {limit <= MARKS ? Array.from({ length: Math.max(limit, mine.length) }, (_, i) => (
               <span key={i} className={`h-2 flex-1 rounded-full ${i < mine.length ? "bg-cream" : "bg-line"}`} />
-            ))}
+            )) : (
+              <span className="h-2 flex-1 overflow-hidden rounded-full bg-line">
+                <span className="block h-full rounded-full bg-cream" style={{ width: `${Math.min(100, (mine.length / limit) * 100)}%` }} />
+              </span>
+            )}
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -214,7 +218,6 @@ export function Room({ code }: { code: string }) {
           <div className="flex w-full flex-wrap gap-2 xl:w-auto">
             {take ? (
               <>
-                {take.kind === "full" && take.phase === "crowd" && <button className="btn flex-1 whitespace-nowrap md:flex-none" onClick={listen.finishTake}>Go to the closing</button>}
                 {take.phase !== "saving" && <button className="btn flex-1 md:flex-none" onClick={listen.cancelTake}>Cancel</button>}
               </>
             ) : (
@@ -222,7 +225,7 @@ export function Room({ code }: { code: string }) {
                 {voiceButton}
                 <div className="hidden md:contents">{fileButton}{takeButtons}{clearButton}</div>
                 <button className="btn flex-col gap-0 leading-tight md:hidden" aria-expanded={more} onClick={() => setMore(!more)}>
-                  More{!!state.votes.clear && <span className="text-xs font-normal">{state.votes.clear}/{state.need} to clear</span>}
+                  More<Tally votes={state.votes.clear ?? 0} need={state.need}> clear</Tally>
                 </button>
               </>
             )}

@@ -374,7 +374,8 @@ time is short.
   link that makes another device a host.
 - **An open room always plays.** The Stage starts its sound by itself. The host has no stop or mute button.
   If the browser wants a tap, the song keeps its own clock, so phones go on playing.
-- **A room holds 500 dots.** Everyone gets up to 10, fewer past 50 people. At 500 the Stage removes the oldest,
+- **A room holds 500 dots, shared by the people in it** (500 divided by the people here; `shared_dots.sql`). It used to be
+  10 each at most, which left a small room nearly empty. At 500 the Stage removes the oldest,
   15 a second, until 50 are left: everyone's newest first. Dots placed meanwhile stay. Each new dot then replaces
   the longest-living of those 50, so everyone gets a turn, and the room grows again once they are all replaced.
   The rules live in the database (`full_room.sql`); `src/lib/fullRoom.ts` repeats them for the pretend crowd.
@@ -417,7 +418,7 @@ time is short.
   (only when they changed), and thins a full room. In rooms of up to 12, changes are also announced at once.
 - **Everyone hears every sound**, so recordings are shared with the room while on the canvas. Sounds made before this
   change were promised to stay private, so others still hear those as plain notes.
-- **Anyone can record** a full take or a 1-minute loop. It stays on their device; nothing is uploaded.
+- **Anyone can record** a 1-minute loop. The full take was dropped from the screen; the engine can still make one. It stays on their device; nothing is uploaded.
 
 ## 11. Known limits
 

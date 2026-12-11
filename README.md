@@ -33,11 +33,11 @@ or QR code leads there. Put any computer on the speakers and join like everyone 
 2. A plain beat is always going, with no tune of its own: the melody comes from the room. Tap anywhere to add a dot.
 3. Anyone can **record two seconds of their voice** or **add a sound file**. It is tuned to the music, lands on the
    field by itself, and everyone hears it. Your own dots can be dragged anywhere, and their height picks the note.
-4. Each person gets **up to 10 dots**, fewer when more than 50 people share the room. One more replaces their oldest,
-   so nobody takes over. At **500 dots** the room thins out to 50 over half a minute, and then fills up again.
+4. The room holds **500 dots, split between the people in it**: alone you get all 500, three people get 166 each,
+   fifty get 10 each. Past your share, a new dot replaces your oldest, so nobody takes over. At **500 dots** the room thins out to 50 over half a minute, and then fills up again.
 5. **The room votes.** Vote for one of five genres and everyone sees the count. When half the people here want the same
    one, the music morphs into it. **Clear all** empties the canvas the same way.
-6. Anyone can **record** the room on their own device: a full take with an intro and closing, or a one-minute loop.
+6. Anyone can **record** the room on their own device: a one-minute loop that repeats seamlessly.
 
 A built-in conductor does the rest, moving through grooves, lifts and breakdowns at a steady tempo. Everyone sees each
 other's cursors move. On a computer the dancing tiger and QR code are beside the canvas. On a phone, **Invite** shows both.

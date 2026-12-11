@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { MAX_DOTS, type Dot } from "@/audio/types";
+import { ROOM_DOTS, type Dot } from "@/audio/types";
 import { db } from "./supabase";
 
 const TAP_GAP_MS = 120;
@@ -80,7 +80,7 @@ export function useMyDots(announce: () => void) {
     setMine((m) => [
       ...own.flatMap((d) => (fresh(d.id) ? m.find((x) => x.id === d.id) ?? [] : d)),
       ...m.filter((d) => fresh(d.id) && !own.some((o) => o.id === d.id)),
-    ].slice(-MAX_DOTS));
+    ].slice(-ROOM_DOTS));
   }, []);
 
   /** The canvas was cleared for everyone. */
