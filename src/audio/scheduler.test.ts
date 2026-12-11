@@ -13,7 +13,7 @@ describe("700 random dots", () => {
   it("never exceeds the voice cap or the hit budget", () => {
     for (let loop = 0; loop < 64; loop++) {
       const plan = planLoop(crowd, { steps: 16, loop });
-      for (const step of plan) expect(step.length).toBeLessThanOrEqual(8);
+      for (const step of plan) expect(step.length).toBeLessThanOrEqual(9);
       for (const lane of LANES) {
         const hits = plan.filter((s) => s.some((v) => v.lane === lane.id));
         expect(hits.length).toBeLessThanOrEqual(lane.hitsPerBar);
@@ -95,9 +95,11 @@ describe("the open field", () => {
       expect(s.step).toBeGreaterThanOrEqual(0);
       expect(s.step).toBeLessThan(16);
       expect(s.row).toBeGreaterThanOrEqual(0);
-      expect(s.row).toBeLessThan(12);
+      expect(s.row).toBeLessThan(13);
     }
-    expect(seat({ id: "", userId: "", x: 0.5, y: 0.5 }, 16).row).toBe(0);
+    const at = (x: number, y: number) => seat({ id: "", userId: "", x, y }, 16);
+    expect(at(0, 1)).toMatchObject({ step: 0, row: 0 });
+    expect(at(1, 0)).toMatchObject({ step: 15, row: 12 });
   });
 
   it("packs a crowd and gets it back", () => {

@@ -14,11 +14,12 @@ BackTunes fixes that with one rule:
 
 > **Nobody plays notes. Everybody places dots. The math picks the notes.**
 
-A guest scans a QR code and taps anywhere on an open field. There is no grid, no keys and no
-lines: the dot stays exactly where it was put. A beam of light sweeps around the field, and each
-dot sounds as the beam passes it. Where it sits around the centre sets *when* it plays, and how
-far out it is sets *how high*. The app picks the exact pitch from the chord playing at that
-moment. There is no wrong place to tap, so the more people join in, the fuller the music gets.
+A guest scans a QR code and taps anywhere on an open field. There are no cells to
+hit: the dot stays exactly where it was put. A beam of light crosses the field, and each dot
+sounds as the beam passes it. **Left to right is time, bottom to top is pitch**, so a run of dots is
+a melody, a run along the bottom is a bass line, and dots stacked on top of each other are a chord.
+The app picks the exact pitch from the chord playing at that moment. There is no wrong place to
+tap, so the more people join in, the fuller the music gets.
 
 The result is background music that the people in the room are making together.
 
@@ -39,11 +40,11 @@ time would be the exact chaos this app is meant to remove.
 
 | What goes wrong with 70 people | What the app does about it |
 |---|---|
-| Wrong notes | Distance from the centre picks a *role* (root, fifth, melody tone), not a pitch. Pitches come from the current chord. |
+| Wrong notes | Height picks a *role* (root, fifth, melody tone), not a pitch. Pitches come from the current chord. |
 | Clashing notes | No two pitches in the field may form a minor second or minor ninth, the two harshest intervals. A unit test checks this for every genre and chord. |
 | Bad timing | Taps are pulled onto the beat, keeping a trace of each person's timing so it still feels human. |
-| Mud | Four layers (bass, pad, lead, sparkle) each keep their own frequency range. |
-| Too many notes at once | At most 8 voices per step: 1 bass, 2 pad, 3 lead, 2 sparkle. |
+| Mud | Four layers (bass, chords, melody, sparkle) each keep their own frequency range. |
+| Too many notes at once | At most 9 voices per step: 1 bass, 3 chord, 3 melody, 2 sparkle. |
 | Non-stop notes | Each layer has a budget of hits per bar, spread out with a Euclidean rhythm. |
 | Someone never being heard | When a layer is full, dots take turns from one loop to the next. A unit test checks that every dot gets played. |
 | Getting too loud | Each voice is scaled by `1/√n`, then the mix goes through a compressor and limiter. |

@@ -16,7 +16,7 @@ const mod12 = (n: number) => ((n % 12) + 12) % 12;
 export const clashes = (lo: number, hi: number) => mod12(hi - lo) === 1;
 
 /** Lowest MIDI note of each layer. Registers are stacked so they do not overlap. */
-const FLOOR = { bass: 36, pad: 55, lead: 69, sparkle: 84 };
+const FLOOR = { bass: 31, pad: 55, lead: 69, sparkle: 84 };
 
 /** First note with pitch class `pc` at or above `floor`. */
 const atOrAbove = (pc: number, floor: number) => floor + mod12(pc - floor);
@@ -39,11 +39,11 @@ export function melodyPool(chord: Chord, pentatonic: number[]): number[] {
   return pool;
 }
 
-/** The MIDI note for each of the 12 rows over one chord, lowest row first. */
+/** The MIDI note for each of the 13 rows over one chord, lowest row first. */
 export function rowPitches(chord: Chord, pentatonic: number[]): number[] {
-  const bass = chord.bass.map((pc) => atOrAbove(pc, FLOOR.bass)).sort((a, b) => a - b);
-  // The root always takes the bottom row even when the fifth is the lower note.
-  if (mod12(bass[0]) !== chord.bass[0]) bass.reverse();
+  // Root, fifth, octave: enough to play a bass line, with no note that can go wrong.
+  const root = atOrAbove(chord.bass[0], FLOOR.bass);
+  const bass = [root, atOrAbove(chord.bass[1], root), root + 12];
 
   const pad = chord.pad.map((pc) => atOrAbove(pc, FLOOR.pad)).sort((a, b) => a - b);
 

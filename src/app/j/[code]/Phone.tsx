@@ -96,7 +96,7 @@ export function Phone({ code }: { code: string }) {
           ))}
         </div>
         <p className="mt-3 min-h-10 text-sm text-muted" role="status">
-          {note || (mine.length === 0 ? "Tap anywhere. Deep notes live in the middle, bright ones at the edges."
+          {note || (mine.length === 0 ? "Tap anywhere. Left to right is time, low to high is pitch. Stack dots for a chord."
             : `${mine.length} of ${MAX_DOTS} dots. Tap one of yours to remove it.`)}
         </p>
       </footer>

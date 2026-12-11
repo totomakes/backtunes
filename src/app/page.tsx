@@ -54,7 +54,7 @@ export default function Home() {
         </form>
         {error && <p className="mt-4 text-live" role="alert">{error}</p>}
       </div>
-      <Field className="h-[46dvh] w-full lg:h-[80dvh]" dots={demo} beam={demoBeam} label="Example field with dots lighting up as a beam passes" />
+      <Field className="h-[46dvh] w-full overflow-hidden rounded-3xl lg:h-[76dvh]" dots={demo} beam={demoBeam} label="Example field with dots lighting up as a beam passes" />
     </main>
   );
 }

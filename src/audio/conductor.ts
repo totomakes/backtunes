@@ -8,9 +8,9 @@ import type { Vibe } from "./vibes";
  */
 export interface Section {
   name: "groove" | "lift" | "wide" | "breakdown" | "drive";
-  /** Bars the beam takes for one lap. A longer lap gives the same dots more room. */
+  /** Bars the beam takes to cross the field. A slower pass gives the same dots more room. */
   lapBars: 1 | 2;
-  /** 2 = the beam goes around twice as fast. */
+  /** 2 = the beam crosses twice as fast. */
   speed: 1 | 2;
   kick: boolean;
   /** Extra off-grid hats. */

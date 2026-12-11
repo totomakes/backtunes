@@ -354,13 +354,15 @@ time is short.
 
 ### Changed by Roberto after the first version (these override sections 1, 3, 4, 5 and 8)
 
-- **No grid.** The board is an open field: chaos in, harmony out. Dots keep their free position.
-  Angle around the centre is time, distance from it is pitch (`src/audio/field.ts`).
+- **No grid, but linear.** The board is an open field and dots keep their free position. Left to
+  right is time, bottom to top is pitch, so people can build sequences, bass lines and chords
+  (`src/audio/field.ts`). A radial version was tried and dropped: sequences were hard to read.
+- **Bass has three notes** (root, fifth, octave) and the chord layer can play all three of its notes.
 - **The host only picks a genre.** No tempo, volume, mute, double-time, step or fill controls.
   `src/audio/conductor.ts` varies all of that automatically.
 - **The base has no melody.** Drums, one low root note and a faint bed. The tune comes from dots.
 - **The host can place dots** from the Stage, and can add 10 pretend people who tap at random.
-- **The field keeps its shape** at every window size, always a true square.
+- **The field fills the window** at every size. Dots stay round and in proportion.
 - Removed with the old controls: host remote, player list and kick. The database still supports
   banning a player and locking a room if they are needed again.
 

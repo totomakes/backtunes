@@ -268,7 +268,7 @@ export class Engine {
 
   // Read by the visuals ---------------------------------------------------
 
-  /** Where the beam is right now, as heard (not as scheduled). `phase` is 0-1 around the field. */
+  /** Where the beam is right now, as heard (not as scheduled). `phase` is 0-1 from left to right. */
   position(): { phase: number; bar: number; chord: string } | null {
     if (Tone.getTransport().state !== "started") return null;
     const now = this.ctx.immediate();
@@ -283,7 +283,7 @@ export class Engine {
     return 15 / this.tempo / this.section.speed;
   }
 
-  /** Seconds for the beam to go around once. */
+  /** Seconds for the beam to cross the field once. */
   get lapSeconds() {
     return this.stepSeconds * this.steps;
   }

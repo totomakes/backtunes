@@ -1,31 +1,26 @@
-import type { Dot, Seat } from "./types";
+import { LANES, type Dot, type Seat } from "./types";
 
 /**
  * Chaos in, harmony out: turns a free position into a musical one.
  *
- *   Around the centre  -> when it plays. One lap is one loop, so there is no start or end.
- *   Distance from it   -> how high it sounds. Bass in the middle, sparkle at the edges.
+ *   Left to right -> when it plays. Dots in a row are a sequence.
+ *   Bottom to top -> how high it sounds. Bass, chords, melody, sparkle.
  *
- * Nobody sees these boundaries. The field is drawn without cells, rings or lines.
+ * Dots are never moved on screen. Only their sound is pulled into time and tune.
  */
-
-/** Outer distance of each of the 12 rows. 1 is the edge of the screen, corners reach 1.41. */
-const REACH = [0.22, 0.32, 0.42, 0.51, 0.59, 0.67, 0.74, 0.81, 0.87, 0.94, 1.05, Infinity];
-const TURN = Math.PI * 2;
-
-/** 0-1 around the field, clockwise from the top. */
-export const phaseOf = (x: number, y: number) => {
-  const a = Math.atan2(x - 0.5, 0.5 - y) / TURN;
-  return a < 0 ? a + 1 : a;
-};
-
-export const reachOf = (x: number, y: number) => Math.hypot((x - 0.5) * 2, (y - 0.5) * 2);
-
 export function seat(dot: Dot, steps: number): Seat {
-  const at = Math.min(phaseOf(dot.x, dot.y) * steps, steps - 1e-6);
+  const at = Math.min(dot.x, 1 - 1e-6) * steps;
   const step = Math.floor(at);
-  const r = reachOf(dot.x, dot.y);
-  return { ...dot, step, row: REACH.findIndex((edge) => r < edge), lean: at - step };
+  let up = Math.min(1 - dot.y, 1 - 1e-6);
+  let row = 0;
+  for (const lane of LANES) {
+    if (up < lane.height || lane === LANES[LANES.length - 1]) {
+      row = lane.from + Math.min(lane.rows - 1, Math.floor((Math.max(0, up) / lane.height) * lane.rows));
+      break;
+    }
+    up -= lane.height;
+  }
+  return { ...dot, step, row, lean: at - step };
 }
 
 /** Two characters per dot, so a 700-dot crowd is a 1.4 KB message. */

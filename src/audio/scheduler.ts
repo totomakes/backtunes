@@ -1,7 +1,7 @@
 import { LANES, MAX_DOTS, STEPS_PER_BAR, laneOf, type Dot, type Lane, type Seat } from "./types";
 
 /**
- * Decides which dots sound. Takes the whole crowd's dots, returns at most 8 voices per step.
+ * Decides which dots sound. Takes the whole crowd's dots, returns at most 9 voices per step.
  *
  *   1. Merge: dots on the same cell become one stronger voice. Agreement is emphasis.
  *   2. Hit budget: a layer may only sound on so many steps per bar, spread evenly.
@@ -28,9 +28,9 @@ export interface Voice {
 }
 
 export interface PlanOptions {
-  /** Steps in one lap: 16, or 32 when the conductor stretches it over two bars. */
+  /** Steps in one crossing: 16, or 32 when the conductor stretches it over two bars. */
   steps: number;
-  /** How many laps the beam has done. Drives the rotation. */
+  /** How many times the beam has crossed the field. Drives the rotation. */
   loop: number;
   /** The conductor's say: multiplies how many hits each layer may play. */
   density?: Partial<Record<Lane, number>>;

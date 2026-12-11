@@ -2,17 +2,16 @@
 
 import { useEffect, useRef } from "react";
 import type { Hit } from "@/audio/engine";
-import { phaseOf, reachOf } from "@/audio/field";
-import type { Dot } from "@/audio/types";
+import { LANES, type Dot } from "@/audio/types";
 
 const CREAM = "244,236,219";
 const TURN = Math.PI * 2;
-/** Colour by distance from the centre, blended so no boundary is ever visible. */
-const STOPS: [number, number[]][] = [[0, [92, 141, 255]], [0.34, [53, 199, 159]], [0.68, [255, 127, 80]], [1.02, [255, 216, 100]], [1.5, [255, 236, 180]]];
-const colorAt = (r: number) => {
-  const i = Math.max(1, STOPS.findIndex(([at]) => r <= at));
+/** Colour by height, blended so the zones melt into each other. `up` is 0 at the bottom. */
+const STOPS: [number, number[]][] = [[0, [92, 141, 255]], [0.14, [92, 141, 255]], [0.33, [53, 199, 159]], [0.61, [255, 127, 80]], [0.9, [255, 216, 100]], [1.01, [255, 226, 140]]];
+const colorAt = (up: number) => {
+  const i = Math.max(1, STOPS.findIndex(([at]) => up <= at));
   const [[a, from], [b, to]] = [STOPS[i - 1], STOPS[i]];
-  const t = (r - a) / (b - a);
+  const t = (up - a) / (b - a);
   return from.map((v, k) => Math.round(v + (to[k] - v) * t)).join(",");
 };
 const hash = (s: string) => {
@@ -25,11 +24,11 @@ export interface FieldProps {
   dots: Dot[];
   /** This person's own dots, drawn with a ring. */
   mine?: Dot[];
-  /** 0-1 position of the beam, or null when stopped. Called every frame. */
+  /** 0-1 position of the beam, left to right, or null when stopped. Called every frame. */
   beam?: () => number | null;
   /** Notes that just sounded. Without it, dots bloom as the beam passes. */
   hits?: () => Hit[];
-  /** 0-1 loudness, makes the centre breathe. */
+  /** 0-1 loudness, makes the colours breathe. */
   energy?: () => number;
   onTap?: (x: number, y: number) => void;
   onTapDot?: (dot: Dot) => void;
@@ -38,9 +37,9 @@ export interface FieldProps {
 }
 
 /**
- * The open field. Dots stay exactly where people put them and drift a little, like things
- * floating in water. It always draws as a true square fitted inside its box, so positions
- * look the same on every phone and at every window size.
+ * The open field. Dots stay exactly where people put them: left to right is time, bottom to top
+ * is pitch. It fills its box at any size, and dots are sized from the shorter side so they stay
+ * round and in proportion.
  */
 export function Field(props: FieldProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -73,50 +72,50 @@ export function Field(props: FieldProps) {
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
       g.clearRect(0, 0, w, h);
       const side = Math.min(w, h);
-      const [ox, oy] = [(w - side) / 2, (h - side) / 2];
-      const [cx, cy] = [w / 2, h / 2];
 
       // Drift: slow, small, different for each dot.
       const place = (d: Dot) => {
         const k = hash(d.id) * TURN;
-        const sway = still ? 0 : side * 0.004;
+        const sway = still ? 0 : side * 0.0025;
         return {
-          x: ox + d.x * side + Math.sin(now / 1700 + k) * sway,
-          y: oy + d.y * side + Math.cos(now / 2100 + k * 2) * sway,
+          x: d.x * w + Math.sin(now / 1700 + k) * sway,
+          y: d.y * h + Math.cos(now / 2100 + k * 2) * sway,
         };
       };
 
-      // The beam: a soft trail of light, no hard line.
-      const phase = p.beam?.() ?? null;
-      if (phase !== null) {
-        const light = g.createConicGradient(phase * TURN - Math.PI / 2, cx, cy);
-        light.addColorStop(0, `rgba(${CREAM},0)`);
-        light.addColorStop(0.72, `rgba(${CREAM},0)`);
-        light.addColorStop(0.985, `rgba(${CREAM},0.15)`);
-        light.addColorStop(1, `rgba(${CREAM},0)`);
-        g.fillStyle = light;
-        g.beginPath();
-        g.arc(cx, cy, side * 0.7, 0, TURN);
-        g.fill();
-        // Fade it out towards the edge.
-        const fade = g.createRadialGradient(cx, cy, side * 0.3, cx, cy, side * 0.68);
-        fade.addColorStop(0, "#000");
-        fade.addColorStop(1, "transparent");
-        g.globalCompositeOperation = "destination-in";
-        g.fillStyle = fade;
-        g.fillRect(0, 0, w, h);
-        g.globalCompositeOperation = "source-over";
-      }
-
-      // Colour haze, fading into the page so the field has no edge.
+      // Colour haze: blue lows to gold highs.
       const energy = p.energy?.() ?? 0.3;
-      const haze = g.createRadialGradient(cx, cy, 0, cx, cy, side * 0.72);
-      haze.addColorStop(0, `rgba(${colorAt(0)},${0.2 + energy * 0.16})`);
-      haze.addColorStop(0.3, `rgba(${colorAt(0.4)},0.09)`);
-      haze.addColorStop(0.62, `rgba(${colorAt(0.8)},0.05)`);
-      haze.addColorStop(1, "rgba(255,216,100,0)");
+      const haze = g.createLinearGradient(0, h, 0, 0);
+      for (const at of [0, 0.14, 0.33, 0.61, 0.9, 1]) haze.addColorStop(at, `rgba(${colorAt(at)},${0.1 + energy * 0.07})`);
       g.fillStyle = haze;
       g.fillRect(0, 0, w, h);
+
+      // Where you are: a faint mark on each beat, and the name of each zone.
+      g.fillStyle = `rgba(${CREAM},0.07)`;
+      for (let beat = 1; beat < 4; beat++) g.fillRect((beat / 4) * w - 0.5, 0, 1, h);
+      const type = Math.max(12, Math.min(18, side * 0.024));
+      g.font = `600 ${type}px ${getComputedStyle(el).fontFamily}`;
+      g.textBaseline = "middle";
+      let floor = h;
+      for (const lane of LANES) {
+        const middle = floor - (lane.height * h) / 2;
+        g.fillStyle = `rgba(${colorAt(1 - middle / h)},0.75)`;
+        g.fillText(lane.label, 12, middle);
+        floor -= lane.height * h;
+      }
+
+      // The beam: a soft trail of light moving right, wrapping around.
+      const phase = p.beam?.() ?? null;
+      if (phase !== null) {
+        const trail = w * 0.16;
+        for (const head of [phase * w, phase * w + w]) {
+          const light = g.createLinearGradient(head - trail, 0, head, 0);
+          light.addColorStop(0, `rgba(${CREAM},0)`);
+          light.addColorStop(1, `rgba(${CREAM},0.17)`);
+          g.fillStyle = light;
+          g.fillRect(head - trail, 0, trail, h);
+        }
+      }
 
       const everyone = [...p.dots, ...(p.mine ?? [])];
       if (p.hits) {
@@ -127,13 +126,13 @@ export function Field(props: FieldProps) {
           lastHit = lastHit.filter((x) => now - x.at < 260);
           const near = lastHit.at(-1);
           // A thread between notes that follow each other: the harmony made visible.
-          if (near && threads.length < 14 && near.dot.id !== dot.id) threads.push({ points: [near.dot, dot], at: now });
+          if (near && threads.length < 14 && near.dot.id !== dot.id && dot.x > near.dot.x) threads.push({ points: [near.dot, dot], at: now });
           lastHit.push({ dot, at: now });
         }
       } else if (phase !== null && lastPhase !== null) {
         const span = (phase - lastPhase + 1) % 1;
         if (span < 0.2) for (const d of everyone) {
-          if ((phaseOf(d.x, d.y) - lastPhase + 1) % 1 < span) lit.set(d.id, now);
+          if ((d.x - lastPhase + 1) % 1 < span) lit.set(d.id, now);
         }
       }
       lastPhase = phase;
@@ -141,23 +140,23 @@ export function Field(props: FieldProps) {
       threads = threads.filter((t) => now - t.at < 700);
       g.lineWidth = Math.max(1, side * 0.002);
       for (const t of threads) {
-        const [a, b] = t.points.map((q) => ({ x: ox + q.x * side, y: oy + q.y * side }));
+        const [a, b] = t.points.map((q) => ({ x: q.x * w, y: q.y * h }));
         g.strokeStyle = `rgba(${CREAM},${0.4 * (1 - (now - t.at) / 700)})`;
         g.beginPath();
         g.moveTo(a.x, a.y);
-        g.quadraticCurveTo((a.x + b.x + cx) / 3, (a.y + b.y + cy) / 3, b.x, b.y);
+        g.bezierCurveTo((a.x + b.x) / 2, a.y, (a.x + b.x) / 2, b.y, b.x, b.y);
         g.stroke();
       }
 
       // Smaller dots in a fuller field, so a big crowd stays readable.
-      const base = Math.max(side < 500 ? 6 : 5, side * 0.0165 * (1 - 0.5 * Math.min(1, p.dots.length / 700)));
+      const base = Math.min(9, Math.max(4, side * 0.0095)) * (1 - 0.3 * Math.min(1, p.dots.length / 700));
       const paint = (d: Dot, own: boolean) => {
         if (!born.has(d.id)) born.set(d.id, first || !d.userId ? -1e9 : now);
         const age = Math.min(1, (now - born.get(d.id)!) / 350);
         const heat = Math.max(0, 1 - (now - (lit.get(d.id) ?? -1e9)) / 420);
         const { x, y } = place(d);
-        const color = colorAt(reachOf(d.x, d.y));
-        const size = base * (0.8 + hash(d.id + "s") * 0.5) * (own ? 1.25 : 1) * (1 + heat * 0.5) * (1.8 - 0.8 * age);
+        const color = colorAt(1 - d.y);
+        const size = base * (0.8 + hash(d.id + "s") * 0.5) * (own ? 1.3 : 1) * (1 + heat * 0.6) * (1.8 - 0.8 * age);
         if (heat > 0) {
           const bloom = g.createRadialGradient(x, y, 0, x, y, size * 3.4);
           bloom.addColorStop(0, `rgba(${color},${0.55 * heat})`);
@@ -171,9 +170,9 @@ export function Field(props: FieldProps) {
         g.fill();
         if (own) {
           g.strokeStyle = `rgb(${CREAM})`;
-          g.lineWidth = 2.5;
+          g.lineWidth = 2;
           g.beginPath();
-          g.arc(x, y, size + 3.5, 0, TURN);
+          g.arc(x, y, size + 3, 0, TURN);
           g.stroke();
         }
       };
@@ -190,11 +189,10 @@ export function Field(props: FieldProps) {
     const { onTap, onTapDot, mine = [] } = props;
     if (!onTap) return;
     const box = e.currentTarget.getBoundingClientRect();
-    const side = Math.min(box.width, box.height);
     const clamp = (v: number) => Math.min(1, Math.max(0, v));
-    const x = clamp((e.clientX - box.left - (box.width - side) / 2) / side);
-    const y = clamp((e.clientY - box.top - (box.height - side) / 2) / side);
-    const near = mine.find((d) => Math.hypot(d.x - x, d.y - y) * side < 20);
+    const x = clamp((e.clientX - box.left) / box.width);
+    const y = clamp((e.clientY - box.top) / box.height);
+    const near = mine.find((d) => Math.hypot((d.x - x) * box.width, (d.y - y) * box.height) < 15);
     if (near && onTapDot) onTapDot(near);
     else onTap(x, y);
   };
