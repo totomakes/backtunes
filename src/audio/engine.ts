@@ -402,11 +402,12 @@ export class Engine {
         this.sweep.frequency.exponentialRampToValueAtTime(CLOSING_HZ, time + four / 2);
       } else if (into === closing + 2) {
         // Then the drums leave too, and one home chord rings into the reverb until the end.
+        // Long notes add up, so each is soft enough to sit at the level the crowd had.
         this.drums.gain.rampTo(0, 0.05, time);
         const home = this.pitches[0];
         const kit = KITS[this.vibe.kit];
-        for (const row of [3, 4, 5]) playNote(this.ctx, this.lanes.pad, KITS.synth.pad, midiToHz(home[row]), 0.9, time, 0.25, 3.5);
-        playNote(this.ctx, this.lanes.bass, kit.bass, midiToHz(home[0]), 1, time, 0.25, 4);
+        for (const row of [3, 4, 5]) playNote(this.ctx, this.lanes.pad, KITS.synth.pad, midiToHz(home[row]), 0.35, time, 0.25, 3.5);
+        playNote(this.ctx, this.lanes.bass, kit.bass, midiToHz(home[0]), 0.35, time, 0.25, 4);
       } else if (into === closing + CLOSING_BARS) {
         this.openUp(time);
         this.saveTake(t.startTime, time);
@@ -495,10 +496,19 @@ export class Engine {
     if (this.hits.length > 512) this.hits.splice(0, 256);
   }
 
+  /** A full take opens and closes without the crowd. */
+  private drumsAlone(bar: number) {
+    const t = this.take;
+    const into = t?.kind === "full" ? bar - t.start : -1;
+    return into >= 0 && (into < INTRO_BARS || into >= INTRO_BARS + t!.crowdBars);
+  }
+
   /** The base: drums only. */
   private playGroove(step: number, bar: number, time: number, sixteenth: number) {
     if (!this.beat) return;
-    const d = drumsAt(this.vibe, this.section, bar, step, this.seed);
+    // A breakdown drops the kick, but not where a take has nothing else playing.
+    const section = this.drumsAlone(bar) ? { ...this.section, kick: true } : this.section;
+    const d = drumsAt(this.vibe, section, bar, step, this.seed);
     if (d.kick) {
       this.kit.kick(d.kick, time, this.vibe.drums.kickPeak);
       if (this.vibe.pump) {
@@ -517,10 +527,7 @@ export class Engine {
   }
 
   private playCrowd(voices: Voice[], step: number, bar: number, beat: number, sixteenth: number) {
-    // A full take opens and closes without the crowd.
-    const t = this.take;
-    const into = t?.kind === "full" ? bar - t.start : -1;
-    if (into >= 0 && (into < INTRO_BARS || into >= INTRO_BARS + t!.crowdBars)) return;
+    if (this.drumsAlone(bar)) return;
     const kit = KITS[this.vibe.kit];
     for (const v of voices) {
       // Keep up to a quarter step of how people really tapped. Loose, never late. Bass stays tight.
