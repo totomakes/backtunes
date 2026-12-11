@@ -117,10 +117,10 @@ export function Phone({ code }: { code: string }) {
   return (
     <main className="mx-auto flex h-dvh max-w-2xl flex-col">
       <header className="flex items-center gap-3 p-3">
-        <span className="size-4 rounded-full" style={{ background: playerColor(me.number) }} />
-        <h1 className="font-bold">Player {me.number}</h1>
-        <p className="ml-auto text-muted">{vibeOf(snap?.v ?? room.vibe).name}{snap && `, ${snap.n} here`}</p>
-        <button className={`btn px-4 ${listen.on ? "btn-on" : "text-muted"}`} aria-pressed={listen.on} disabled={!listen.ready}
+        <span className="size-4 shrink-0 rounded-full" style={{ background: playerColor(me.number) }} />
+        <h1 className="font-bold whitespace-nowrap">Player {me.number}</h1>
+        <p className="ml-auto min-w-0 truncate text-sm text-muted">{vibeOf(snap?.v ?? room.vibe).name}{snap && `, ${snap.n} here`}</p>
+        <button className={`btn shrink-0 px-4 text-sm whitespace-nowrap ${listen.on ? "btn-on" : "text-muted"}`} aria-pressed={listen.on} disabled={!listen.ready}
           onClick={listen.on ? listen.turnOff : listen.turnOn}>{listen.on ? "Sound on" : "Sound off"}</button>
       </header>
       <Field className="min-h-0 w-full flex-1" dots={others} mine={mine} beam={beam} cursors={otherPointers} onCursor={point} onTap={add} onTapDot={remove} onMove={move}
