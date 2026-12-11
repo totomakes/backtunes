@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-/* Dark on purpose: the Stage is projected in a dim room. One palette, no light theme. */
+/* Dark on purpose: the room is often projected or played in the dark. One palette, no light theme. */
 @theme static {
   --color-ink: #0e1513;
   --color-panel: #17211e;

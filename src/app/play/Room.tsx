@@ -34,11 +34,11 @@ const VOICE = { idle: "Record your voice", asking: "Allow the microphone", recor
 const count = (n: number, one: string, many: string) => <><strong>{n}</strong> {n === 1 ? one : many}</>;
 
 /** The one screen, the same for everybody. Nobody is the host: the room decides by vote. */
-export function Room({ code }: { code: string }) {
+export function Room() {
   const announcer = useRef<() => void>(() => {});
   const my = useMyDots(useCallback(() => announcer.current(), []));
   const { mine, setNote, forget } = my;
-  const { room, me, state, others, error, online, songTick, announce, vote, point, readCursors } = useRoom(code, my.sync);
+  const { room, me, state, others, error, online, songTick, announce, vote, point, readCursors } = useRoom(my.sync);
   useEffect(() => { announcer.current = announce; }, [announce]);
   const limit = state?.limit ?? MAX_DOTS;
   const song = state?.song;
@@ -109,7 +109,7 @@ export function Room({ code }: { code: string }) {
   }
   if (!room || !me || !state) return <main className="grid min-h-dvh place-content-center text-muted">Joining the room</main>;
 
-  const link = `${origin}/j/${room.code}`;
+  const link = `${origin}/play`;
   const color = playerColor(me.number);
   const { take } = listen;
   const voiceBusy = voice.state !== "idle";

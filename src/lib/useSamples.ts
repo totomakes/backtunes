@@ -5,7 +5,7 @@ import { SAMPLE_RATE, processSample } from "@/audio/voice";
 import { saveClip } from "./clips";
 
 const MAX_BYTES = 20_000_000;
-/** One person holds at most 10 dots, so more files than this would only replace each other. */
+/** At most this many files at once, so one drop cannot flood the canvas. */
 const MAX_FILES = 10;
 
 /** Any audio the browser can read, as mono at SAMPLE_RATE. */

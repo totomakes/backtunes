@@ -17,7 +17,7 @@ const SMALL_ROOM = 12;
  * The room, shared by equals. Every device reads it from the database every few seconds. Cursors and
  * "something changed" go straight from player to player on peers:<room>.
  */
-export function useRoom(code: string, onDots: (mine: Dot[]) => void) {
+export function useRoom(onDots: (mine: Dot[]) => void) {
   const [room, setRoom] = useState<Room | null>(null);
   const [me, setMe] = useState<{ id: string; number: number } | null>(null);
   const [state, setState] = useState<Omit<RoomState, "dots" | "key" | "now"> | null>(null);
@@ -66,7 +66,7 @@ export function useRoom(code: string, onDots: (mine: Dot[]) => void) {
     let ch: RealtimeChannel | null = null;
     (async () => {
       const id = await ensureUser();
-      const joined = await joinRoom(code);
+      const joined = await joinRoom();
       if (off) return;
       const roomId = joined.room.id;
       setRoom(joined.room);
@@ -117,7 +117,7 @@ export function useRoom(code: string, onDots: (mine: Dot[]) => void) {
       channel.current = null;
       if (ch) db().removeChannel(ch);
     };
-  }, [code, take]);
+  }, [take]);
 
   /** Call after changing something, so the others see it without waiting. */
   const announce = useCallback(() => {

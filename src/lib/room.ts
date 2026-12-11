@@ -31,9 +31,9 @@ export interface RoomState {
 
 export const unpackDot = ([id, , x, y, clipId]: NonNullable<RoomState["dots"]>[number], userId: string): Dot => ({ id, userId, x, y, clipId });
 
-/** Joins the one room, whatever code the link carries. */
-export async function joinRoom(code: string): Promise<{ room: Room; number: number }> {
-  const { data, error } = await db().rpc("join_room", { room_code: code });
+/** Joins the one room. The database still takes a code from the days of many rooms, and ignores it. */
+export async function joinRoom(): Promise<{ room: Room; number: number }> {
+  const { data, error } = await db().rpc("join_room", { room_code: "PLAY" });
   if (error) throw error;
   return { room: data[0].room, number: data[0].player_number };
 }

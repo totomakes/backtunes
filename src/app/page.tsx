@@ -46,7 +46,7 @@ export default function Home() {
             Everyone taps dots on their phone. Math and chords turn all of it into smooth background music, so nobody can hit a wrong note.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <Link className="btn btn-main min-h-14 px-8 text-lg" href={`/j/${live?.code ?? "play"}`}>Join and play</Link>
+            <Link className="btn btn-main min-h-14 px-8 text-lg" href="/play">Join and play</Link>
           </div>
           <p className="mt-8 text-muted">
             <a className="inline-flex min-h-11 items-center underline decoration-line underline-offset-4 hover:text-cream hover:decoration-cream" href="#supabase">Built with Supabase</a>
@@ -63,7 +63,7 @@ export default function Home() {
             ) : live === null && <p className="text-muted">Nobody has played yet. This is an example.</p>}
           </div>
           <Field className="h-[42dvh] w-full overflow-hidden rounded-3xl lg:h-[72dvh]" dots={live ? live.dots : live === null ? demo : []} beam={beam}
-            onTap={live ? () => router.push(`/j/${live.code}`) : undefined}
+            onTap={live ? () => router.push("/play") : undefined}
             label={live ? `The live session, with ${live.dots.length} dots. Tap to join.` : "Example canvas with dots lighting up as a beam passes"} />
         </div>
       </div>

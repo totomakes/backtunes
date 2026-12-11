@@ -407,7 +407,8 @@ time is short.
 
 ### No more hosts (overrides everything above about the Stage and the host)
 
-- **Everyone is a player, on one screen** (`src/app/j/[code]/Room.tsx`). Old Stage links open it. The Stage, host links,
+- **Everyone is a player, on one screen, at `/play`** (`src/app/play/Room.tsx`). The room has no code in its address any
+  more; old `/j/CODE` and `/stage/CODE` links and QR codes redirect there. The Stage, host links,
   pretend people, the beat switch and dragging other people's dots are gone.
 - **Votes** (`votes` table, `vote()` and `private.settle()` in `no_hosts.sql`). One genre vote and one clear vote each;
   voting again takes it back. Half the people seen in the last 100 seconds is enough, so one of two, or two of three.

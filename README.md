@@ -25,8 +25,8 @@ The result is background music that the people in the room are making together.
 
 ## How a night works
 
-There is one room, and everyone in it is equal. There is no host. The home page shows the room live, and every link
-or QR code leads there. Put any computer on the speakers and join like everyone else.
+There is one room, and everyone in it is equal. There is no host. The home page shows the room live, and the room is at
+**[backtunes.burulabs.com/play](https://backtunes.burulabs.com/play)**. Older links and QR codes lead there too. Put any computer on the speakers and join like everyone else.
 
 1. Guests scan the **QR code** or open the link. No account, no app to install, any phone or computer. The music plays
    at once, or after one tap if the browser asks for it, with a mute button for each person.
