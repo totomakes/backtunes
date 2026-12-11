@@ -33,7 +33,7 @@ Only one room is open at a time. The home page shows it live, and anyone can joi
 3. Guests can also **record two seconds of their voice**. It is tuned to the music and lands
    on the field by itself. Any of your own dots can be dragged anywhere.
 4. Each guest gets **10 dots**. The 11th replaces their oldest, so nobody takes over.
-5. The host picks a genre and can add dots too. Everything else is automatic: a built-in
+5. The host picks one of five genres, can add dots too, and can move anyone's. Everything else is automatic: a built-in
    conductor moves through grooves, lifts and breakdowns, always at a steady tempo.
 6. The host **records** it: a full take with an intro and closing, or a one-minute loop.
 
@@ -58,7 +58,9 @@ Everyone sees each other's cursors move as they join and tap.
 
 The code: [`field.ts`](src/audio/field.ts) (place to timing and height),
 [`harmony.ts`](src/audio/harmony.ts) (height to pitch), [`scheduler.ts`](src/audio/scheduler.ts)
-(who plays when) and [`conductor.ts`](src/audio/conductor.ts) (how it evolves).
+(who plays when), [`conductor.ts`](src/audio/conductor.ts) (how it evolves),
+[`patches.ts`](src/audio/patches.ts) (instruments and drums), [`voice.ts`](src/audio/voice.ts)
+(auto-tune) and [`engine.ts`](src/audio/engine.ts) (puts it all together).
 
 ## Built with
 
@@ -67,7 +69,7 @@ Next.js and Tone.js (Web Audio) on Vercel, with Supabase for everything shared:
 - **Auth:** anonymous sign-in, so guests join from a QR code with no account.
 - **Postgres:** rooms, players, dots and recordings. Triggers enforce the 10-dot limit, and functions
   handle joining, hosting and keeping to one open room.
-- **Row Level Security:** people can only change their own dots, only hosts can run a room, and voice
+- **Row Level Security:** guests can only change their own dots, only the host can run the room, and voice
   recordings are readable only by their owner and the host.
 - **Realtime:** private Broadcast channels carry taps, live cursors, the beat position and the crowd.
   A database trigger sends each tap to the Stage.
@@ -80,10 +82,20 @@ npm install
 cp .env.example .env.local   # add your Supabase URL and publishable key
 npm run dev
 npm test                     # the harmony, scheduling and voice math
+npm run check:backend        # the live database rules, with real anonymous users. Needs no open room
 ```
+
+Open `/lab` to render every genre with 0, 10 and 70 random people and compare the mixes.
+To set up your own Supabase project: `supabase link`, `supabase config push`, `supabase db push --remote`.
 
 Database migrations are in [`supabase/migrations`](supabase/migrations).
 
 ## Progress
 
-[PLAN.md](PLAN.md) has the full build plan. Its checklist is updated with each push.
+[PLAN.md](PLAN.md) has the original plan, what changed along the way and why, what is done, and the
+known limits.
+
+## Credits
+
+Made by Roberto Burgos for Supabase Builder Day San Salvador, 10 December 2026, with Claude Code.
+Instruments, grooves and mix settings follow a sound design document written with another AI model.

@@ -8,9 +8,8 @@ music instead of chaos.
 - Repo: `totomakes/backtunes` (public)
 - Backend: a new Supabase project in the **Burulabs-Gen** organization
 
-This file is the single source of truth. It merges the original BackTunes plan with the
-SonicCanvas engineering notes. It is written to be executed by someone who has not seen
-the conversation that produced it.
+This file is the plan the app was built from. Sections 1-9 are the original plan; **section 10 lists
+everything that changed and wins wherever they disagree.**
 
 ---
 
@@ -54,14 +53,14 @@ phone speakers slightly out of time is exactly the chaos this app exists to remo
 
 ### Requirements from the brief
 
-- [ ] Join by QR, anonymous auth, no account, any device
-- [ ] Tap a board to add tunes/chords
-- [ ] **Max 10 dots per person**, then the oldest is replaced
-- [ ] Always-on **base groove**; "euphoric house" by default, other vibes chosen by the host
-- [ ] Math harmonizes all inputs so it sounds good with 70+ people
-- [ ] **Auto-tuned voice notes** from any device
-- [ ] **Record the beat**: a take with intro + closing, or a 1-minute loop
-- [ ] Ability to scale to **double beats** (double-time / longer board)
+- [x] Join by QR, anonymous auth, no account, any device
+- [x] Tap a board to add tunes/chords
+- [x] **Max 10 dots per person**, then the oldest is replaced
+- [x] Always-on **base groove**; "euphoric house" by default, other vibes chosen by the host
+- [x] Math harmonizes all inputs so it sounds good with 70+ people
+- [x] **Auto-tuned voice notes** from any device
+- [x] **Record the beat**: a take with intro + closing, or a 1-minute loop
+- Dropped: ability to scale to **double beats**. Tried, but the speed change made dots sound wrong.
 
 ---
 
@@ -285,13 +284,14 @@ Each phase ends pushed, deployed and usable.
 - [x] `/j/[code]`: anonymous sign-in, auto-assigned colour, phone board
 - [x] Dots sync to the Stage in real time; late joiners see the full board
 - [x] 10-dot cap with FIFO replace; "x / 10" counter on the phone
-- [x] Presence head-count; playhead on phones
-- [ ] `scripts/loadtest.ts`: 100 simulated phones joining and tapping
+- [x] Head-count (through a heartbeat, see section 10); playhead on phones
+- [ ] `scripts/loadtest.ts`: 100 simulated phones joining and tapping. **Not done: the app has not been
+      tested with 70 real connections.**
 
 ### Phase 3 — Host
-- [ ] Vibe switcher (all four vibes), tempo
-- [ ] Mute a lane, clear the board, lock the board, kick/ban a user
-- [ ] Fill toggle (Euclidean counter-rhythm)
+- [x] Genre switcher (five genres). Tempo control dropped on purpose
+- [x] Clear the board. Mute, lock and kick were dropped to keep the host screen simple
+- Dropped: fill toggle. Four starter notes play until people add dots
 
 ### Phase 4 — Record the beat
 - [x] **Full take:** groove-only intro (4 bars, filter opening) → crowd section →
@@ -300,15 +300,17 @@ Each phase ends pushed, deployed and usable.
 - [x] Save to `takes`, download/share link on the Stage
 
 ### Phase 5 — Voice notes
-- [x] Hold-to-record and file upload on the phone
+- [x] Record on the phone, with clear microphone permission steps
+- [ ] Upload an audio file instead of recording
 - [x] `voice.ts`: trim, normalise, YIN, classify, with unit tests on fixture audio
 - [x] Stage sampler: per-bar auto-tune ratio, shimmer, percussive routing
-- [ ] Host toggle to disable voice notes
+- Dropped: host toggle to disable voice notes
 
 ### Phase 6 — Stretch
-- [ ] **Double beats:** double-time toggle and/or a 32-step (2-bar) board
-- [ ] Projector visuals: FFT spectrum, ripples when a dot fires, arcs between consonant notes
-- [ ] Multiple rooms polish, room expiry/cleanup
+- Dropped: double beats (see section 1)
+- [x] Projector visuals: FFT spectrum, ripples when a dot fires, arcs between consonant notes
+- [x] One open room at a time, freed when the host leaves
+- [ ] Automatic deletion of old rooms and voice recordings
 
 Phases 0–3 are the minimum to run a room live. Voice notes are the first thing to cut if
 time is short.
@@ -378,9 +380,19 @@ time is short.
 - Removed with the old controls: host remote, player list and kick. The database still supports
   banning a player and locking a room if they are needed again.
 
-## 11. Open decisions
+- **The sound follows two documents written by another model** (the SonicCanvas replication spec and
+  `AUDIO_SYSTEM.md`): instruments, grooves, effects and Cumbia. Files say so where it applies. Its
+  "Mario" demo riff was left out, since the tune is not ours to publish.
+- **A tiger dances on the beat** above the QR code (`src/components/Dancer.tsx`).
+- **The home page explains how it works** and how Supabase is used.
 
-- **Event date** — unknown; drives how far past Phase 3 to go.
-- **Double beats** — assumed to mean double-time and/or a 2-bar board; confirm in Phase 6.
-- **Phone preview sound** — assumed off by default, optional per user.
-- **BPM for Euphoric House** — 124 here (the SonicCanvas notes used 120); tune by ear.
+## 11. Known limits
+
+- Not tested with 70 real connections. Supabase Free allows 200 connections and 100 live messages per
+  second, and the app slows cursors and snapshots to fit. With about 70 people, cursors update every
+  2-3 seconds.
+- Supabase pauses Free projects after about a week without use. Open the app before an event.
+- Guests hear their own voice note on their phone, but other people's only from the Stage.
+- The host cannot remove a person. Clear empties the whole canvas.
+- Voice recordings stay stored until the host presses Clear.
+- Refreshing the Stage keeps the room and dots, but empties the list of recordings on screen.
