@@ -32,6 +32,8 @@ export function useListen(snap: { data: Snapshot; at: number } | null, dots: Dot
   useEffect(() => { latest.current = { snap, dots }; });
 
   const held = useRef(false);
+  const silent = useRef(false);
+  useEffect(() => { silent.current = muted; }, [muted]);
   const turnOn = useCallback(() => {
     if (held.current) return;
     const { Tone, Engine } = sound.current!;
@@ -40,6 +42,10 @@ export function useListen(snap: { data: Snapshot; at: number } | null, dots: Dot
       if (nav.audioSession) nav.audioSession.type = "playback";
       Tone.setContext(new Tone.Context({ latencyHint: "balanced", lookAhead: 0.15 }));
       engine.current = new Engine();
+      // A call, the lock screen or another app can cut the sound. Not on: the next tap restores it.
+      Tone.getContext().on("statechange", (state) => {
+        if (!held.current && !silent.current) setOn(state === "running");
+      });
     }
     const e = engine.current;
     const { snap, dots } = latest.current;
@@ -80,6 +86,15 @@ export function useListen(snap: { data: Snapshot; at: number } | null, dots: Dot
       window.removeEventListener("click", tap);
     };
   }, [ready, on, muted, turnOn]);
+
+  // Back from the lock screen or another app: ask for the sound again without waiting for a tap.
+  useEffect(() => {
+    const back = () => {
+      if (!document.hidden && engine.current && !held.current && !silent.current) void sound.current!.Tone.start().catch(() => {});
+    };
+    document.addEventListener("visibilitychange", back);
+    return () => document.removeEventListener("visibilitychange", back);
+  }, []);
 
   const toggleMute = useCallback(() => {
     if (muted) {

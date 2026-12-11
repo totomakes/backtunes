@@ -371,6 +371,9 @@ time is short.
   harmony notes behind it. The phone goes quiet while its microphone is open.
 - **One room at a time.** A room is open while its Stage page is open. Nobody can open a second
   one, and a Stage that goes silent for 90 seconds frees the spot.
+- **An open room always plays.** The Stage starts its sound by itself. If the browser wants a tap, or the
+  host mutes the screen, the song keeps its own clock, so phones go on playing. A Stage that lost the spot
+  while its laptop slept keeps asking for it, and plays again once the other room has closed.
 - **The home page shows the open room** with a join button.
 - **Live cursors.** Phones send theirs to the Stage only; it sends one merged list to everyone,
   paced to the plan's message limit (`NEXT_PUBLIC_REALTIME_BUDGET`).

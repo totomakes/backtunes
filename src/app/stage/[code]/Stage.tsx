@@ -3,17 +3,17 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import QRCode from "qrcode";
-import type { Engine, TakeProgress, TakeResult } from "@/audio/engine";
+import type { Engine, Score, TakeProgress, TakeResult } from "@/audio/engine";
 import { packDots } from "@/audio/field";
 import { STARTERS } from "@/audio/scheduler";
-import type { Dot } from "@/audio/types";
-import { VIBE_LIST } from "@/audio/vibes";
+import { STEPS_PER_BAR, type Dot } from "@/audio/types";
+import { VIBE_LIST, vibeOf } from "@/audio/vibes";
 import { encodeWav } from "@/audio/voice";
 import { loadSound } from "@/lib/sound";
 import { Field } from "@/board/Field";
 import { Dancer } from "@/components/Dancer";
 import { CURSOR_MS, cursorTopic, pack, paceFor, unpack, type Cursor, type PackedCursor } from "@/lib/cursors";
-import { HOSTED_KEY, explain, roomTopic, type Snapshot } from "@/lib/room";
+import { HOSTED_KEY, roomTopic, type Snapshot } from "@/lib/room";
 import { db } from "@/lib/supabase";
 import { useMyDots } from "@/lib/useMyDots";
 import { usePretendPeople } from "@/lib/usePretendPeople";
@@ -39,15 +39,24 @@ function Qr({ text, className }: { text: string; className?: string }) {
   return src ? <img src={src} alt={`QR code for ${text}`} className={className} /> : <div className={className} />;
 }
 
-/** The speaker screen. The only device that makes sound, and the host's own place to tap. */
+/**
+ * The speaker screen, and the host's own place to tap. An open room always plays: the song has its
+ * own clock, so phones keep playing even while this screen has no sound.
+ */
 export function Stage({ code }: { code: string }) {
   const { room, userId, number, dots, people, error, online, setGenre, move, clear } = useStage(code);
   const roomId = room?.id;
   const my = useMyDots(roomId, userId);
   const pretend = usePretendPeople();
   const engine = useRef<Engine | null>(null);
+  /** Sound is coming out of this screen. The room itself plays either way. */
   const [playing, setPlaying] = useState(false);
-  const [starting, setStarting] = useState(false);
+  const [muted, setMuted] = useState(false);
+  /** The browser wants a tap before it allows sound. */
+  const [blocked, setBlocked] = useState(false);
+  /** Another room holds the one open spot. This one waits and comes back when it is free. */
+  const [taken, setTaken] = useState(false);
+  const live = !!roomId && !taken;
   const [take, setTake] = useState<TakeProgress | null>(null);
   const [saved, setSaved] = useState<Saved[]>([]);
   const [beat, setBeat] = useState(true);
@@ -87,54 +96,131 @@ export function Stage({ code }: { code: string }) {
       : error ? { ...t, note: "Not uploaded. Download it now to keep it." } : { ...t, url, note: "" })));
   };
 
-  const start = async () => {
-    if (!room) return;
-    setStarting(true);
+  // Where the song is. Read from the engine while it sounds, and counted on from there while it
+  // does not, so a blocked, muted or interrupted Stage never stops the room.
+  const song = useRef<{ seed: number; tick: number; at: number } | null>(null);
+  const score = useCallback((): Score | null => {
+    if (!live || !room) return null;
+    const now = Date.now();
+    const heard = playing ? engine.current?.score() : null;
+    if (heard) {
+      song.current = { seed: heard.seed, tick: heard.tick, at: now };
+      return heard;
+    }
+    const s = (song.current ??= { seed: Math.floor(Math.random() * 1e9), tick: 0, at: now });
+    s.tick += (now - s.at) / 1000 / (15 / vibeOf(room.vibe).bpm);
+    s.at = now;
+    return { seed: s.seed, tick: s.tick, beat };
+  }, [live, room, playing, beat]);
+
+  const latest = useRef({ live, muted, all, beat, vibe: room?.vibe, score, save });
+  useEffect(() => { latest.current = { live, muted, all, beat, vibe: room?.vibe, score, save }; });
+
+  /** Turns the sound on, or back on. Safe to call at any time. */
+  const wake = useCallback(async () => {
     const { Tone, Engine } = await loadSound();
+    const wanted = () => latest.current.live && !latest.current.muted;
+    if (!wanted()) return;
     if (!engine.current) {
       // A larger buffer: steady sound matters more than reacting a few milliseconds sooner.
       Tone.setContext(new Tone.Context({ latencyHint: "playback", lookAhead: 0.2 }));
-      engine.current = new Engine();
-      engine.current.onTake = setTake;
-      engine.current.onTakeDone = (r) => void save(r);
+      const e = new Engine();
+      engine.current = e;
+      e.onTake = setTake;
+      e.onTakeDone = (r) => void latest.current.save(r);
+      // Sleep, a call or another app can cut the sound, and a tap can allow it.
+      Tone.getContext().on("statechange", (state) => {
+        if (state === "running") void wakeRef.current();
+        else setPlaying(false);
+      });
     }
-    engine.current.setGenre(room.vibe);
-    engine.current.setDots(all);
-    engine.current.setBeat(beat);
-    await engine.current.start();
+    const e = engine.current;
+    // A refused resume never settles, so it must not be awaited.
+    void Tone.start().catch(() => {});
+    for (let i = 0; i < 10 && Tone.getContext().state !== "running"; i++) await new Promise((r) => setTimeout(r, 50));
+    if (!wanted()) return;
+    if (Tone.getContext().state !== "running") return setBlocked(true);
+    // After an interruption the transport carries on by itself. Restarting it would spoil a take.
+    if (opening.current) return;
+    if (!e.playing) {
+      opening.current = true;
+      try {
+        const { vibe, all, beat, score } = latest.current;
+        e.setGenre(vibe!);
+        e.setDots(all);
+        e.setBeat(beat);
+        await e.start({ follow: score() ?? undefined });
+      } finally {
+        opening.current = false;
+      }
+      if (!wanted()) return e.stop();
+    }
+    setBlocked(false);
+    // Not read from the engine: its clock only says so a moment after the start.
     setPlaying(true);
-    setStarting(false);
-  };
+  }, []);
+  const opening = useRef(false);
+  const wakeRef = useRef(wake);
 
-  // Fetch the sound code early, so the Start tap can make sound at once.
-  useEffect(() => { void loadSound(); }, []);
+  // Sound starts by itself, also after a reload or after getting the spot back. If the browser
+  // insists on a tap, the first one anywhere will do.
+  useEffect(() => {
+    if (!live || muted || playing) return;
+    const again = () => void wake();
+    again();
+    window.addEventListener("click", again);
+    window.addEventListener("keydown", again);
+    document.addEventListener("visibilitychange", again);
+    return () => {
+      window.removeEventListener("click", again);
+      window.removeEventListener("keydown", again);
+      document.removeEventListener("visibilitychange", again);
+    };
+  }, [live, muted, playing, wake]);
+
+  const silence = useCallback(() => {
+    engine.current?.stop();
+    setPlaying(false);
+  }, []);
+  // Leaving the page must also stop a wake-up that is still under way.
+  useEffect(() => () => {
+    latest.current = { ...latest.current, live: false };
+    silence();
+  }, [silence]);
 
   // Check in while this page is open. It keeps the room listed on the home page and holds the one
-  // open spot. If another room took the spot meanwhile, this one stops.
-  const [taken, setTaken] = useState(false);
+  // open spot. If another room took the spot meanwhile (this laptop slept), this one goes quiet but
+  // keeps asking, and plays again as soon as the spot is free.
   useEffect(() => {
-    if (!roomId || taken) return;
+    if (!roomId) return;
     const checkIn = async () => {
-      const { error } = await db().rpc("set_live", { room: roomId, playing });
-      if (!error?.message.includes("ROOM_OPEN")) return;
-      engine.current?.stop();
-      setPlaying(false);
+      const { error } = await db().rpc("set_live", { room: roomId, playing: true });
+      if (!error) return setTaken(false);
+      if (!error.message.includes("ROOM_OPEN")) return;
+      silence();
       setTaken(true);
     };
+    const back = () => { if (!document.hidden) void checkIn(); };
     void checkIn();
     const t = setInterval(checkIn, 20_000);
-    return () => clearInterval(t);
-  }, [roomId, playing, taken]);
+    document.addEventListener("visibilitychange", back);
+    window.addEventListener("online", back);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", back);
+      window.removeEventListener("online", back);
+    };
+  }, [roomId, silence]);
   // Leaving through a link frees the spot at once. A closed laptop frees it after 90 seconds.
   useEffect(() => {
-    if (!roomId || taken) return;
+    if (!roomId) return;
     localStorage.setItem(HOSTED_KEY, code.toUpperCase());
     return () => { void db().rpc("close_room", { room: roomId }).then(() => {}, () => {}); };
-  }, [roomId, code, taken]);
+  }, [roomId, code]);
 
-  // Keep the laptop awake while it plays.
+  // Keep the laptop awake while the room is open. A sleeping Stage loses its spot.
   useEffect(() => {
-    if (!playing) return;
+    if (!live) return;
     let lock: WakeLockSentinel | undefined;
     const ask = () => document.visibilityState === "visible" && navigator.wakeLock?.request("screen").then((l) => { lock = l; }, () => {});
     ask();
@@ -143,7 +229,7 @@ export function Stage({ code }: { code: string }) {
       document.removeEventListener("visibilitychange", ask);
       lock?.release();
     };
-  }, [playing]);
+  }, [live]);
 
   // Send phones one merged picture. The pace slows as the room grows, to
   // stay inside the plan's message limit.
@@ -151,9 +237,9 @@ export function Stage({ code }: { code: string }) {
   const snapshot = useRef<(() => Snapshot) | null>(null);
   useEffect(() => {
     snapshot.current = () => {
-      const at = playing ? engine.current?.position() : null;
-      const score = playing ? engine.current?.score() : null;
-      return { d: packDots(all), n: crowd, v: room!.vibe, b: at ? [at.phase, engine.current!.lapSeconds] : null, k: score ? [score.seed, Math.round(score.tick * 100) / 100, score.beat ? 1 : 0] : null };
+      const at = score();
+      const lap = playing ? engine.current!.lapSeconds : (60 / vibeOf(room!.vibe).bpm) * 4;
+      return { d: packDots(all), n: crowd, v: room!.vibe, b: at ? [(at.tick / STEPS_PER_BAR) % 1, lap] : null, k: at ? [at.seed, Math.round(at.tick * 100) / 100, at.beat ? 1 : 0] : null };
     };
   });
   const crowdSize = useRef(0);
@@ -245,19 +331,21 @@ export function Stage({ code }: { code: string }) {
     if (done) roomChannel.current?.send({ type: "broadcast", event: "moved", payload: { id: dot.id, x, y } });
   }, [userId, move, moveMine, movePretend]);
 
-  const beam = useCallback(() => engine.current?.position()?.phase ?? null, []);
-  const tick = useCallback(() => engine.current?.position()?.tick ?? null, []);
+  const tick = useCallback(() => score()?.tick ?? null, [score]);
+  const beam = useCallback(() => {
+    const t = tick();
+    return t === null ? null : (t / STEPS_PER_BAR) % 1;
+  }, [tick]);
   const hits = useCallback(() => engine.current?.drainHits() ?? [], []);
   const energy = useCallback(() => {
     const bins = engine.current?.meter.getValue() as Float32Array | undefined;
     return bins ? Math.max(0, Math.min(1, (bins[1] + 70) / 50)) : 0.2;
   }, []);
 
-  const problem = taken ? explain(new Error("ROOM_OPEN")) : error;
-  if (problem) {
+  if (error || taken) {
     return (
       <main className="grid min-h-dvh place-content-center gap-5 p-6 text-center">
-        <p className="max-w-md text-xl">{problem}</p>
+        <p className="max-w-md text-xl">{error ?? "Another room is open right now, and only one can be open at a time. Keep this page open: your room plays again by itself when that one closes."}</p>
         <Link className="btn btn-main justify-self-center" href="/">Go to the start page</Link>
       </main>
     );
@@ -271,9 +359,9 @@ export function Stage({ code }: { code: string }) {
       <div className="relative min-h-0 min-w-0">
         <Field className="absolute inset-0 size-full" dots={shown} mine={my.mine} beam={beam} hits={hits} energy={energy} cursors={otherPointers} onCursor={pointAt}
           onTap={my.add} onTapDot={my.remove} movable={others} onMove={drag} label={`Open field with ${placed} dots. Tap to add yours.`} />
-        {!playing && (
-          <button className="btn btn-main absolute left-1/2 top-1/2 min-h-16 -translate-1/2 px-10 text-xl whitespace-nowrap" onClick={start} disabled={starting}>
-            {starting ? "Starting" : "Start the music"}
+        {!playing && (muted || blocked) && (
+          <button className="btn btn-main absolute left-1/2 top-1/2 min-h-16 -translate-1/2 px-10 text-xl whitespace-nowrap" onClick={() => setMuted(false)}>
+            Turn the sound on
           </button>
         )}
       </div>
@@ -327,7 +415,7 @@ export function Stage({ code }: { code: string }) {
             onClick={() => { if (sure) { pretend.reset(); my.setMine([]); void clear(); } setSure(!sure); }}>
             {sure ? "Tap again to clear" : "Clear"}
           </button>
-          {playing && !take && <button className="btn" onClick={() => { engine.current?.stop(); setPlaying(false); }}>Stop</button>}
+          {playing && !take && <button className="btn" onClick={() => { setMuted(true); silence(); }}>Mute this screen</button>}
         </div>
       </footer>
     </main>
