@@ -266,13 +266,13 @@ Each phase ends pushed, deployed and usable.
 ### Phase 0 — Foundations
 - [x] Plan
 - [x] Public repo `totomakes/backtunes`
-- [ ] Next.js scaffold, first deploy
+- [x] Next.js scaffold, first deploy
 - [ ] Vercel project linked to the repo; domain `backtunes.burulabs.com`
-- [ ] Supabase project in Burulabs-Gen; anonymous sign-ins enabled; env vars in Vercel
-- [ ] Migration: schema, RLS, triggers, buckets
+- [x] Supabase project in Burulabs-Gen; anonymous sign-ins enabled; env vars in Vercel
+- [x] Migration: schema, RLS, triggers, buckets
 
 ### Phase 1 — It sounds good alone *(make-or-break)*
-- [ ] `harmony.ts` + `scheduler.ts` with unit tests
+- [x] `harmony.ts` + `scheduler.ts` with unit tests
 - [ ] Engine: transport, Euphoric House base groove, four lanes, FX, master bus
 - [ ] Stage board, local only (no network): tap dots, hear them, see the playhead
 - [ ] Start button that unlocks audio (set `navigator.audioSession.type = 'playback'`
@@ -301,7 +301,7 @@ Each phase ends pushed, deployed and usable.
 
 ### Phase 5 — Voice notes
 - [ ] Hold-to-record and file upload on the phone
-- [ ] `voice.ts`: trim, normalise, YIN, classify, with unit tests on fixture audio
+- [x] `voice.ts`: trim, normalise, YIN, classify, with unit tests on fixture audio
 - [ ] Stage sampler: per-bar auto-tune ratio, shimmer, percussive routing
 - [ ] Host toggle to disable voice notes
 
@@ -337,7 +337,22 @@ time is short.
 
 ---
 
-## 10. Open decisions
+## 10. Changes made while building
+
+- **Live feed.** The Free plan allows 100 realtime messages per second. Sending every tap to
+  every phone would pass that with a few taps per second. A database trigger now sends each
+  dot to the Stage only, and the Stage sends phones one merged snapshot on a timer.
+- **Head-count** uses a heartbeat in the `players` table instead of Presence, which allows
+  only 20 messages per second on the Free plan.
+- **Hit budget.** A voice cap alone let a full board play on all 16 steps, which drones. Each
+  layer also has a maximum number of hits per bar, spread with a Euclidean rhythm.
+- **Fresh taps first.** A new dot skips the rotation for two loops, so people hear their tap.
+- **True auto-tune.** Voice notes are flattened to one steady pitch before being re-tuned.
+  Changing playback speed alone would keep every wobble in the voice.
+- **Voice clips are uploaded as WAV**, converted on the phone, so the Stage never has to
+  decode iPhone or Android recording formats.
+
+## 11. Open decisions
 
 - **Event date** — unknown; drives how far past Phase 3 to go.
 - **Double beats** — assumed to mean double-time and/or a 2-bar board; confirm in Phase 6.

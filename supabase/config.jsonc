@@ -1,0 +1,16 @@
+{
+  "$schema": "https://supabase.com/schemas/config/v1.json",
+  // Only the settings BackTunes depends on. Anything not listed keeps its hosted value.
+  "project_id": "backtunes",
+  "auth": {
+    // Guests join by QR without an account.
+    "enable_anonymous_sign_ins": true,
+    "rate_limit": {
+      // Per hour, per IP address. Everyone on the venue Wi-Fi shares one address,
+      // and the default of 30 would lock out guest number 31.
+      "anonymous_users": 1000,
+      // Per 5 minutes, per IP address. Session refreshes, default 150.
+      "token_refresh": 600
+    }
+  }
+}
