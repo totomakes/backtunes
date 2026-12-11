@@ -424,7 +424,8 @@ time is short.
 - **Draw a melody.** Dragging across empty canvas lays a trail of dots, evenly spaced along the stroke (up to 32 per
   stroke, and never more than your share). A short tap still adds one dot; dragging your own dot still moves it.
   Announcements to the room are grouped every 400 ms, so a stroke sends one message, not one per dot.
-- **Supabase console.** The `>_` button next to "Player N" (or the backtick key, or "More" on phones) opens a live log
+- **Supabase console.** Always on: one line at the foot of the canvas types out each request behind a blinking
+  cursor, and loops through the recent ones when the room is quiet. Tapping it (or the backtick key) opens a live log
   of this device's requests: RPCs, table writes, storage, sign-in and realtime messages, with timing and size, plus
   what changed in the room. Other people's requests cannot be shown without a secret key, so their actions appear as
   room changes. No headers, tokens or query strings are kept. Response sizes are measured only while it is open.

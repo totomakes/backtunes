@@ -12,7 +12,7 @@ const MARKS = 12;
 import { vibeOf } from "@/audio/vibes";
 import { Field } from "@/board/Field";
 import { ClearVote, GenreVote, Tally } from "@/components/Ballot";
-import { Console } from "@/components/Console";
+import { Console, ConsoleLine } from "@/components/Console";
 import { Dancer } from "@/components/Dancer";
 import { CopyLink, InviteSheet, TigerQr } from "@/components/Invite";
 import { Takes } from "@/components/Takes";
@@ -190,7 +190,7 @@ export function Room() {
             {listen.muted ? <path d="m16 9.5 5 5m0-5-5 5" /> : <path d="M15.5 9a4.2 4.2 0 0 1 0 6M18.5 6.5a7.8 7.8 0 0 1 0 11" />}
           </svg>
         </button>
-        {showConsole && !more && <Console onClose={() => setShowConsole(false)} />}
+        {!more && (showConsole ? <Console onClose={() => setShowConsole(false)} /> : <ConsoleLine onOpen={() => setShowConsole(true)} />)}
         {more && (
           <section role="dialog" aria-label="More" className="absolute inset-x-3 bottom-3 z-10 max-h-[calc(100%-1.5rem)] overflow-y-auto rounded-3xl border border-line bg-ink/95 p-4 md:hidden">
             <div className="grid grid-cols-1 gap-2">
@@ -198,7 +198,6 @@ export function Room() {
               {!take && takeButtons}
               {fileButton}
               {clearButton}
-              <button className="btn font-mono" onClick={() => { setShowConsole(!showConsole); setMore(false); }}>{showConsole ? "Hide" : "Show"} the Supabase console</button>
               <button className="btn btn-main" onClick={() => setMore(false)}>Close</button>
             </div>
           </section>
@@ -229,10 +228,7 @@ export function Room() {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <p className="hidden items-center gap-2 font-bold whitespace-nowrap md:flex"><span className="size-4 rounded-full" style={{ background: color }} />Player {me.number}
-            <button onClick={() => setShowConsole(!showConsole)} aria-pressed={showConsole} title="Supabase console (`)"
-              className={`ml-1 cursor-pointer rounded-md border px-1.5 font-mono text-xs leading-5 ${showConsole ? "border-cream bg-cream text-ink" : "border-line text-muted hover:text-cream"}`}>&gt;_</button>
-          </p>
+          <p className="hidden items-center gap-2 font-bold whitespace-nowrap md:flex"><span className="size-4 rounded-full" style={{ background: color }} />Player {me.number}</p>
           <p className="min-h-10 w-full text-sm text-muted md:min-h-0 md:w-auto md:min-w-48 md:flex-1" role="status">{status}</p>
           <div className="flex w-full flex-wrap gap-2 xl:w-auto">
             {take ? (
