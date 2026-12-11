@@ -1,69 +1,65 @@
-import Image from "next/image";
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useState, useSyncExternalStore } from "react";
+import { euclid } from "@/audio/scheduler";
+import { Board } from "@/board/Board";
+import { cellOf, type Cells } from "@/board/cells";
+import { explain, type Room } from "@/lib/room";
+import { db, ensureUser } from "@/lib/supabase";
+
+/** A silent sample groove for the front page. */
+const demo: Cells = (() => {
+  const cells = new Array<number>(16 * 12).fill(0);
+  [[0, 5, 2], [1, 2, 11], [3, 4, 0], [5, 5, 1], [6, 4, 3], [8, 3, 7], [9, 3, 4], [11, 5, 6]].forEach(([row, hits, shift]) =>
+    euclid(16, hits, shift).forEach((on, s) => { if (on) cells[cellOf(s, row)] = 1 + ((s * 7 + row) % 5); }));
+  return cells;
+})();
+const demoStep = () => Math.floor(performance.now() / 121) % 16;
 
 export default function Home() {
+  const router = useRouter();
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  // Buttons do nothing until the page is interactive, so keep them disabled until then.
+  const ready = useSyncExternalStore(() => () => {}, () => true, () => false);
+
+  const create = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      await ensureUser();
+      const { data, error } = await db().rpc("create_room");
+      if (error) throw error;
+      router.push(`/stage/${(data as Room).code}`);
+    } catch (e) {
+      setError(explain(e));
+      setBusy(false);
+    }
+  };
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
+    <main className="mx-auto grid min-h-dvh max-w-7xl content-center gap-10 p-6 lg:grid-cols-[5fr_6fr] lg:items-center lg:gap-16 lg:p-12">
+      <div>
+        <p className="text-xl font-bold">BackTunes</p>
+        <h1 className="mt-6 max-w-[12ch] text-5xl font-extrabold leading-[1.02] text-balance sm:text-6xl xl:text-7xl">A whole room, one tune</h1>
+        <p className="mt-5 max-w-[44ch] text-lg text-muted">
+          Everyone taps dots on their phone. Math and chords turn all of it into smooth background music, so nobody can hit a wrong note.
+        </p>
+        <button className="btn btn-main mt-8 min-h-14 px-8 text-lg" onClick={create} disabled={busy || !ready}>{busy ? "Starting" : "Start a room"}</button>
+        <form className="mt-8 flex max-w-sm items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (code.length === 4) router.push(`/j/${code}`); }}>
+          <label className="min-w-0 flex-1">
+            <span className="mb-1.5 block text-muted">Joining? Enter the room code</span>
+            <input value={code} onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4))}
+              autoCapitalize="characters" autoComplete="off" spellCheck={false} placeholder="ABCD"
+              className="h-12 w-full rounded-full border border-line bg-panel px-5 text-lg font-bold tracking-wide placeholder:text-muted/50" />
+          </label>
+          <button className="btn min-h-12" disabled={code.length !== 4}>Join</button>
+        </form>
+        {error && <p className="mt-4 text-live" role="alert">{error}</p>}
+      </div>
+      <Board className="h-[46dvh] w-full lg:h-[72dvh]" cells={demo} steps={16} playhead={demoStep} label="Example board with dots lighting up in time" />
+    </main>
   );
 }

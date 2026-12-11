@@ -1,0 +1,32 @@
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+
+let client: SupabaseClient | null = null;
+
+export function db(): SupabaseClient {
+  client ??= createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
+  );
+  return client;
+}
+
+let signingIn: Promise<string> | null = null;
+
+/** Signs in silently, reusing this device's identity. No account, no form. */
+export function ensureUser(): Promise<string> {
+  signingIn ??= (async () => {
+    const { data } = await db().auth.getSession();
+    let user = data.session?.user;
+    if (!user) {
+      const res = await db().auth.signInAnonymously();
+      if (res.error) throw res.error;
+      user = res.data.user!;
+    }
+    await db().realtime.setAuth();
+    return user.id;
+  })().catch((e) => {
+    signingIn = null;
+    throw e;
+  });
+  return signingIn;
+}
