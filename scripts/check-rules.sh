@@ -35,6 +35,11 @@ grant select on storage.objects to authenticated; grant select, insert on realti
 insert into auth.users select md5('u'||i)::uuid from generate_series(1,101) i;
 create function pg_temp.be(i int) returns void language sql as $$ select set_config('t.uid', md5('u'||i)::uuid::text, false) $$;
 create function pg_temp.t(name text, ok boolean, detail text default '') returns void language plpgsql as $$ begin raise notice '% %', case when ok then 'ok  ' else 'FAIL' end, name || case when ok then '' else ': ' || coalesce(detail, 'null') end; end $$;
+create function pg_temp.old(ago interval, who uuid default null) returns void language plpgsql as $$ begin
+  set local session_replication_role = replica;
+  update public.dots set moved_at = now() - ago where who is null or user_id = who;
+  set local session_replication_role = origin;
+end $$;
 create function pg_temp.age(r uuid) returns void language sql as $$ update public.rooms set song_at = song_at - interval '1 minute' where id = r $$;
 do $$
 declare r uuid; j jsonb; n int; m int; before double precision; room public.rooms;
@@ -115,6 +120,41 @@ begin
   perform pg_temp.t('thins 15 at a time, however many people look', n = 135 and m = 135, n || ' ' || m);
   for k in 1..60 loop update rooms set thinned_at = now() - interval '1.1 seconds' where id = r; perform room_state(r); end loop;
   perform pg_temp.t('and stops at 50', (select count(*) = 50 from dots) and not (select thinning from rooms where id = r), (select count(*)::text from dots));
+
+  -- The tide back to 25.
+  delete from dots; update rooms set tide_at = null where id = r;
+  for i in 1..10 loop for k in 1..3 loop insert into dots(room_id,user_id,x,y) values (r, md5('u'||i)::uuid, random(), random()); end loop; end loop;
+  perform room_state(r);
+  perform pg_temp.t('young dots stay', (select count(*) = 30 from dots));
+  perform pg_temp.old(interval '3 minutes');
+  j := room_state(r);
+  perform pg_temp.t('above 25, a dot 2 minutes old goes', (select count(*) = 29 from dots));
+  perform room_state(r);
+  perform pg_temp.t('one every 3 seconds, however many people look', (select count(*) = 29 from dots));
+  for k in 1..10 loop update rooms set tide_at = now() - interval '4 seconds' where id = r; perform room_state(r); end loop;
+  perform pg_temp.t('and it stops at 25', (select count(*) = 25 from dots), (select count(*)::text from dots));
+
+  insert into dots(room_id,user_id,x,y) values (r, md5('u20')::uuid, .5, .5);
+  perform pg_temp.old(interval '3 minutes');
+  update dots set moved_at = now() where user_id = md5('u20')::uuid;
+  perform pg_temp.t('nobody keeps a dot young by writing its clock', (select moved_at < now() - interval '1 minute' from dots where user_id = md5('u20')::uuid));
+  update dots set x = .6 where user_id = md5('u20')::uuid;
+  update rooms set tide_at = null where id = r; perform room_state(r);
+  perform pg_temp.t('moving a dot starts its clock again', (select count(*) = 25 from dots) and exists (select 1 from dots where user_id = md5('u20')::uuid));
+
+  insert into clips(id, room_id, user_id, storage_path, melodic, shared) values (md5('tide')::uuid, r, md5('u21')::uuid, r || '/u21/t.wav', true, true);
+  insert into dots(room_id,user_id,x,y,clip_id) values (r, md5('u21')::uuid, .3, .3, md5('tide')::uuid);
+  perform pg_temp.old(interval '3 minutes');
+  perform pg_temp.old(interval '4 minutes', md5('u21')::uuid);
+  update rooms set tide_at = null where id = r; perform room_state(r);
+  perform pg_temp.t('a recorded sound lasts 5 minutes', (select count(*) = 25 from dots) and exists (select 1 from dots where clip_id = md5('tide')::uuid));
+
+  insert into dots(room_id,user_id,x,y) values (r, md5('u22')::uuid, .4, .4);
+  perform pg_temp.old(interval '1 minute');
+  perform pg_temp.old(interval '110 seconds', md5('u22')::uuid);
+  j := room_state(r);
+  perform pg_temp.t('screens hear which dot goes next', j->'fading' = jsonb_build_array((select id from dots where user_id = md5('u22')::uuid)), j->>'fading');
+  delete from clips where id = md5('tide')::uuid;
 end $$;
 
 -- As a real signed-in person, with row level security on.

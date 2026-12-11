@@ -23,6 +23,8 @@ export interface RoomState {
   mine: string[];
   /** Other people's, in a crowd. */
   cursors: PackedCursor[];
+  /** The next dots the tide back to 25 will take. */
+  fading: string[];
   /** Changes with the dots. */
   key: string;
   /** [id, is it mine, x, y, clip], or null when nothing changed since `key`. */

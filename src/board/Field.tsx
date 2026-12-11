@@ -10,6 +10,9 @@ const CREAM = "244,236,219";
 const TURN = Math.PI * 2;
 /** How long a removed dot takes to disappear. */
 const FADE_MS = 1500;
+/** How long a dot about to go takes to dim, and how faint it gets before it goes. */
+const LEAVE_MS = 12000;
+const LEAVE_FLOOR = 0.25;
 /** Most dots one stroke can lay. */
 const TRAIL_MAX = 16;
 /** On a touch screen a line starts only after the finger rests this long, so a sloppy tap or a slide to aim stays one dot. */
@@ -40,6 +43,8 @@ export interface FieldProps {
   hits?: () => Hit[];
   /** 0-1 loudness, makes the colours breathe. */
   energy?: () => number;
+  /** Dots the room is about to let go of (the tide back to 25). They dim slowly before they go. */
+  leaving?: Set<string>;
   /** Everyone else's pointers right now. Called every frame. */
   cursors?: () => Cursor[];
   /** This person's pointer moved. */
@@ -80,6 +85,8 @@ export function Field(props: FieldProps) {
     // Dots that were just removed, fading out where they were.
     let shown = { dots: [] as Dot[], mine: undefined as Dot[] | undefined };
     let fading: { dot: Dot; at: number }[] = [];
+    /** When each dot about to go was first marked, so its dimming is smooth across readings. */
+    const going = new Map<string, number>();
 
     const draw = (now: number) => {
       frame = requestAnimationFrame(draw);
@@ -174,6 +181,8 @@ export function Field(props: FieldProps) {
       // Smaller dots in a fuller field, so a big crowd stays readable.
       const base = Math.min(9, Math.max(4, side * 0.0095)) * (1 - 0.3 * Math.min(1, p.dots.length / 700));
       const paint = (d: Dot, own: boolean) => {
+        const since = going.get(d.id);
+        g.globalAlpha = since === undefined ? 1 : Math.max(LEAVE_FLOOR, 1 - (now - since) / LEAVE_MS);
         if (!born.has(d.id)) born.set(d.id, first || !d.userId ? -1e9 : now);
         const age = Math.min(1, (now - born.get(d.id)!) / 350);
         const heat = Math.max(0, 1 - (now - (lit.get(d.id) ?? -1e9)) / 420);
@@ -221,8 +230,11 @@ export function Field(props: FieldProps) {
         g.arc(x, y, base * (0.5 + 0.5 * left), 0, TURN);
         g.fill();
       }
+      for (const id of p.leaving ?? []) if (!going.has(id)) going.set(id, now);
+      for (const id of going.keys()) if (!p.leaving?.has(id)) going.delete(id);
       for (const d of p.dots) paint(d, false);
       for (const d of p.mine ?? []) paint(d, true);
+      g.globalAlpha = 1;
 
       // Other people's pointers. Positions arrive a few times a second and glide in between.
       const ease = 1 - Math.exp(-(now - before) / 110);

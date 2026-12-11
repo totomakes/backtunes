@@ -69,6 +69,7 @@ export function Room() {
   // Four soft starter notes keep an empty room from being silent.
   const shown = useMemo(() => (placed < STARTERS.length ? [...STARTERS, ...others] : others), [others, placed]);
   const everyone = useMemo(() => [...shown, ...mine], [shown, mine]);
+  const leaving = useMemo(() => new Set(state?.fading ?? []), [state?.fading]);
   const listen = useListen(song, songTick, everyone);
   const { position } = listen;
   const tick = useCallback(() => position() ?? songTick(), [position, songTick]);
@@ -204,7 +205,7 @@ export function Room() {
           const box = e.currentTarget.getBoundingClientRect();
           if (e.dataTransfer.files.length) void samples.addFiles([...e.dataTransfer.files], { x: (e.clientX - box.left) / box.width, y: (e.clientY - box.top) / box.height });
         }}>
-        <Field className="absolute inset-0 size-full" dots={shown} mine={mine} beam={beam} hits={listen.on ? listen.hits : undefined} energy={listen.energy}
+        <Field className="absolute inset-0 size-full" dots={shown} mine={mine} leaving={leaving} beam={beam} hits={listen.on ? listen.hits : undefined} energy={listen.energy}
           cursors={readCursors} onCursor={point} onTap={put} onDraw={drawn} onTapDot={my.remove} onMove={my.move}
           label={`Open field with ${placed} dots. You have ${mine.length} of ${limit}. Tap anywhere to add one, or ${touch ? "hold, then drag" : "drag"} to draw a line of them.`} />
         {dropping && <p className="pointer-events-none absolute inset-3 grid place-items-center rounded-3xl border-2 border-dashed border-cream bg-ink/70 text-xl font-bold">Drop your sound here</p>}

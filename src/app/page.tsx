@@ -22,7 +22,7 @@ const STEPS = [
 const SUPABASE = [
   { tool: "Auth", text: "Anonymous sign-in. You scan, you're in, and your dots are still yours if you reload." },
   { tool: "Realtime", text: "Private Broadcast channels carry everyone's live cursors and tell the room when something changed." },
-  { tool: "Postgres", text: "Holds the room, the dots and the clock of the song, so every device plays the same note at the same moment. A trigger splits the room's 150 dots between the people in it, replaces your oldest when you reach your share, and thins a full room back to 50." },
+  { tool: "Postgres", text: "Holds the room, the dots and the clock of the song, so every device plays the same note at the same moment. A trigger splits the room's 150 dots between the people in it, replaces your oldest when you reach your share, thins a full room back to 50, and lets dots older than 2 minutes drift away until 25 are left." },
   { tool: "Row Level Security", text: "You can only move or remove your own dots, and nobody can change the room alone." },
   { tool: "Storage", text: "Keeps the sounds. Only people in the room can play them, and only while they are on the canvas." },
   { tool: "Database Functions", text: "Handle joining, count the votes, and show the live session on this page without signing in." },

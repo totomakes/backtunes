@@ -437,6 +437,12 @@ time is short.
 - **Clear my dots.** Removes all of your own dots (recorded sounds too) after a second tap within 4 seconds. Next to
   Clear all on computers, in More on phones. Clear all still needs half the room.
 
+- **The tide back to 25** (`tide.sql`). Above 25 dots, the dot left alone longest goes once it is 2 minutes old (5 for
+  a recorded sound), at most one every 3 seconds, done by whoever's `room_state` comes first. Moving a dot starts its
+  clock again; the clock (`moved_at`) is set by the database, so a phone cannot keep its dots young. `room_state` also
+  sends `fading`: the next 5 due within 15 s, which screens dim over 12 s. Below 25 nothing goes, so the music never
+  stops. The full-room rule (150, thinning to 50) stays as a safety net on top.
+
 ## 11. Known limits
 
 - Not tested with 70 real connections. Supabase Free allows 200 connections and 100 live messages per
