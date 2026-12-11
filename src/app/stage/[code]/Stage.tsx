@@ -265,8 +265,8 @@ export function Stage({ code }: { code: string }) {
       <aside className="flex min-h-0 flex-row items-center gap-4 overflow-y-auto p-4 md:flex-col md:items-stretch md:justify-center md:p-6">
         {origin && <Qr text={join} className="aspect-square w-28 shrink-0 rounded-2xl md:w-full" />}
         <div className="min-w-0">
-          <p className="text-muted">Scan, or go to {origin.replace(/^https?:\/\//, "")} and enter</p>
-          <p className="text-4xl font-extrabold tracking-wide md:text-[clamp(2.5rem,5vw,4.5rem)] md:leading-tight">{room.code}</p>
+          <p className="text-2xl font-extrabold leading-tight text-balance md:text-[clamp(1.5rem,2.6vw,2.5rem)]">Scan to play</p>
+          <p className="mt-1 text-muted break-words">or open {origin.replace(/^https?:\/\//, "")}</p>
           <p className="mt-1" aria-live="polite">
             <strong>{crowd}</strong> {crowd === 1 ? "person" : "people"}, <strong>{placed}</strong> {placed === 1 ? "dot" : "dots"}
           </p>

@@ -34,7 +34,7 @@ export function useStage(code: string) {
       const { data: role } = await db().from("room_hosts").select("room_id").eq("room_id", r.id).maybeSingle();
       if (off) return;
       if (!role) {
-        setError("This screen belongs to the person who started the room. Start your own room, or join with the code.");
+        setError("This screen belongs to the person who started the room. Go to the start page to join it.");
         return;
       }
       setUserId(id);

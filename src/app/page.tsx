@@ -23,7 +23,6 @@ const STEPS = [
 export default function Home() {
   const router = useRouter();
   const live = useLiveSession();
-  const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   // Buttons do nothing until the page is interactive, so keep them disabled until then.
@@ -73,15 +72,6 @@ export default function Home() {
             {live && <Link className="btn btn-main min-h-14 px-8 text-lg" href={`/j/${live.code}`}>Join and play</Link>}
             {start}
           </div>
-          <form className="mt-8 flex max-w-sm items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (code.length === 4) router.push(`/j/${code}`); }}>
-            <label className="min-w-0 flex-1">
-              <span className="mb-1.5 block text-muted">Have a room code?</span>
-              <input value={code} onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4))}
-                autoCapitalize="characters" autoComplete="off" spellCheck={false} placeholder="ABCD"
-                className="h-12 w-full rounded-full border border-line bg-panel px-5 text-lg font-bold tracking-wide placeholder:text-muted/50" />
-            </label>
-            <button className="btn min-h-12" disabled={code.length !== 4}>Join</button>
-          </form>
           {error && <p className="mt-4 text-live" role="alert">{error}</p>}
         </div>
 

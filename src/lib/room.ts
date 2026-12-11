@@ -49,7 +49,7 @@ export async function joinRoom(code: string): Promise<{ room: Room; number: numb
 /** Guests often join on a bad connection. Say what went wrong and what to do. */
 export function explain(e: unknown): string {
   const m = e instanceof Error ? e.message : String((e as { message?: string })?.message ?? e);
-  if (m.includes("ROOM_NOT_FOUND")) return "There is no room with that code. Check the code on the big screen.";
+  if (m.includes("ROOM_NOT_FOUND")) return "This room is closed. Go to the start page to see what is playing.";
   if (m.includes("REMOVED_FROM_ROOM")) return "The host removed you from this room.";
   if (m.includes("ROOM_OPEN")) return "Another room is open right now, and only one can be open at a time. Join that one from the start page.";
   if (m.includes("Too many rooms")) return "You have started a lot of rooms. Try again in an hour.";

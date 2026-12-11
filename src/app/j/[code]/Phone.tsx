@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { unpackDots } from "@/audio/field";
 import { MAX_DOTS, type Dot } from "@/audio/types";
@@ -95,7 +96,10 @@ export function Phone({ code }: { code: string }) {
     return (
       <main className="grid min-h-dvh place-content-center gap-5 p-6 text-center">
         <p className="max-w-sm text-xl">{error}</p>
-        <button className="btn btn-main justify-self-center" onClick={() => location.reload()}>Try again</button>
+        <div className="flex flex-wrap justify-center gap-2">
+          <Link className="btn btn-main" href="/">Go to the start page</Link>
+          <button className="btn" onClick={() => location.reload()}>Try again</button>
+        </div>
       </main>
     );
   }
