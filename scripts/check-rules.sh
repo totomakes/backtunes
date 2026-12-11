@@ -40,7 +40,7 @@ create function pg_temp.old(ago interval, who uuid default null) returns void la
   update public.dots set moved_at = now() - ago where who is null or user_id = who;
   set local session_replication_role = origin;
 end $$;
-create function pg_temp.age(r uuid) returns void language sql as $$ update public.rooms set song_at = song_at - interval '1 minute' where id = r $$;
+create function pg_temp.age(r uuid) returns void language sql as $$ update public.rooms set song_at = song_at - interval '2 minutes' where id = r $$;
 do $$
 declare r uuid; j jsonb; n int; m int; before double precision; room public.rooms;
 begin
@@ -85,9 +85,36 @@ begin
   perform pg_temp.t('votes of people who left do not count', room_state(r)->'votes' = '{}', room_state(r)::text);
   update players set last_seen = now(); delete from votes;
 
+  -- Patient genre votes: the bar drops by one every 30 seconds a vote waits.
+  perform pg_temp.age(r);
+  perform pg_temp.be(1); j := vote(r, 'synthwave');
+  perform pg_temp.t('a lone vote waits', j->'song'->>'vibe' <> 'synthwave' and (j->'needs'->>'synthwave')::int = 3, j::text);
+  perform pg_temp.t('and says when it will pass', (j->'due'->>'synthwave')::numeric between extract(epoch from now() + interval '59 seconds') * 1000 and extract(epoch from now() + interval '61 seconds') * 1000, j->>'due');
+  update votes set voted_at = now() - interval '31 seconds'; j := room_state(r);
+  perform pg_temp.t('after 30 seconds it needs one fewer', (j->'needs'->>'synthwave')::int = 2 and j->'song'->>'vibe' <> 'synthwave', j::text);
+  update votes set voted_at = now() - interval '61 seconds'; j := room_state(r);
+  perform pg_temp.t('after a minute a lone vote wins', j->'song'->>'vibe' = 'synthwave', j::text);
+  for i in 1..3 loop perform pg_temp.be(i); j := vote(r, 'lofi'); end loop;
+  perform pg_temp.t('the next change waits 90 seconds', j->'song'->>'vibe' = 'synthwave' and j->'votes'->>'lofi' = '3', j::text);
+  update rooms set song_at = now() - interval '91 seconds' where id = r; j := room_state(r);
+  perform pg_temp.t('then goes ahead', j->'song'->>'vibe' = 'lofi', j::text);
+  perform pg_temp.age(r);
+  perform pg_temp.be(1); perform vote(r, 'house'); perform pg_temp.be(2); perform vote(r, 'cumbia'); perform pg_temp.be(3); perform vote(r, 'cumbia');
+  update votes set voted_at = now() - interval '61 seconds'; j := room_state(r);
+  perform pg_temp.t('with two waiting, the most votes win', j->'song'->>'vibe' = 'cumbia', j::text);
+  perform pg_temp.age(r);
+  perform pg_temp.be(1); perform vote(r, 'house'); perform pg_temp.be(2); perform vote(r, 'ambient');
+  update votes set voted_at = now() - interval '70 seconds' where choice = 'house';
+  update votes set voted_at = now() - interval '65 seconds' where choice = 'ambient';
+  j := room_state(r);
+  perform pg_temp.t('a tie goes to the oldest vote', j->'song'->>'vibe' = 'house', j::text);
+  perform pg_temp.age(r); delete from votes;
+
   for i in 1..3 loop perform pg_temp.be(i); insert into dots(room_id,user_id,x,y) values (r, auth.uid(), .5, .5); end loop;
   perform vote(r, 'clear'); perform pg_temp.be(1); j := vote(r, 'clear');
   perform pg_temp.t('two of five cannot clear', (select count(*) = 3 from dots) and j->'votes'->>'clear' = '2', j::text);
+  update votes set voted_at = now() - interval '100 seconds'; j := room_state(r);
+  perform pg_temp.t('clear all does not get easier with time', (select count(*) = 3 from dots), j::text);
   update votes set voted_at = now() - interval '3 minutes';
   perform pg_temp.be(2); j := vote(r, 'clear');
   perform pg_temp.t('old votes to clear are forgotten', j->'votes'->>'clear' = '1', j::text);
@@ -154,6 +181,13 @@ begin
   perform pg_temp.old(interval '110 seconds', md5('u22')::uuid);
   j := room_state(r);
   perform pg_temp.t('screens hear which dot goes next', j->'fading' = jsonb_build_array((select id from dots where user_id = md5('u22')::uuid)), j->>'fading');
+  delete from dots where user_id = md5('u22')::uuid;
+  delete from dots where id in (select id from dots where clip_id is null order by seq limit 10);
+  perform pg_temp.old(interval '6 minutes', md5('u21')::uuid);
+  update rooms set tide_at = null where id = r; perform room_state(r);
+  perform pg_temp.t('a recorded sound goes after 5 minutes, even below 25', (select count(*) = 14 from dots) and not exists (select 1 from dots where clip_id = md5('tide')::uuid), (select count(*)::text from dots));
+  update rooms set tide_at = null where id = r; perform room_state(r);
+  perform pg_temp.t('but plain dots stay below 25', (select count(*) = 14 from dots));
   delete from clips where id = md5('tide')::uuid;
 end $$;
 

@@ -413,7 +413,7 @@ time is short.
   pretend people, the beat switch and dragging other people's dots are gone.
 - **Votes** (`votes` table, `vote()` and `private.settle()` in `no_hosts.sql`). One genre vote and one clear vote each;
   voting again takes it back. Half the people seen in the last 100 seconds is enough, so one of two, or two of three.
-  Votes to clear are forgotten after two minutes. Someone leaving can tip a vote.
+  Votes to clear are forgotten after two minutes. Genre votes need fewer the longer they wait (see Patient genre votes). Someone leaving can tip a vote.
 - **The morph.** The winning genre starts on a bar line at least 4 seconds ahead, so every device has heard by then,
   and the tempo glides for 4 seconds. The database and `src/audio/song.ts` do the same sum; a test compares their tempos.
 - **`room_state()`** is read by every device every 4 seconds, slower in a crowd. It carries people, votes, song and dots
@@ -446,6 +446,13 @@ time is short.
 - **The tiger gets excited.** It always changes pose on each eighth note of the song clock, so it follows every
   genre's tempo. Past 70 dots it moves every 16th, then skips 2 and 3 poses a 16th as the room nears 150, and hops
   on each beat higher the busier it is, leaning side to side (`Dancer.tsx`, tested in `Dancer.test.ts`).
+
+- **Patient genre votes** (`patient_votes.sql`). A genre vote needs half the room at first; every 30 s it waits,
+  it needs one vote fewer, down to 1, so a lone vote wins in the end unless someone votes for something else. With
+  several waiting, most votes win, then the oldest. 90 s between changes. `room_state` sends `needs` and `due` per
+  genre, and each button counts down ("1/2 · 0:40"). Clear all still needs half the room, however long it waits.
+- **Recorded sounds die too** (`sounds_expire.sql`): untouched for 5 minutes, a voice note or sound file goes even
+  when the room is at 25 dots or fewer. Plain dots still stop at 25.
 
 ## 11. Known limits
 

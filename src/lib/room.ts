@@ -23,6 +23,10 @@ export interface RoomState {
   mine: string[];
   /** Other people's, in a crowd. */
   cursors: PackedCursor[];
+  /** Per genre with votes: how many it needs right now. The bar drops while a vote waits. */
+  needs?: Record<string, number>;
+  /** Per genre with votes: when it will win with the votes it has, in server time (ms). */
+  due?: Record<string, number>;
   /** The next dots the tide back to 25 will take. */
   fading: string[];
   /** Changes with the dots. */

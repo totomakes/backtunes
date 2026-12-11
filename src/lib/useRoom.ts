@@ -198,5 +198,5 @@ export function useRoom(onDots: (mine: Dot[]) => void) {
   useEffect(() => { const p = pointer.current; return () => clearTimeout(p.timer); }, []);
   const readCursors = useCallback(() => [...cursors.current.values()].filter((c) => Date.now() - c.at < CURSOR_MS), []);
 
-  return { room, me, state, others, error, online, songTick, announce, vote, point, readCursors };
+  return { room, me, state, others, error, online, now, songTick, announce, vote, point, readCursors };
 }

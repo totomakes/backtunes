@@ -60,7 +60,7 @@ export function Room() {
   const announcer = useRef<() => void>(() => {});
   const my = useMyDots(useCallback(() => announcer.current(), []));
   const { mine, setNote, forget } = my;
-  const { room, me, state, others, error, online, songTick, announce, vote, point, readCursors } = useRoom(my.sync);
+  const { room, me, state, others, error, online, now, songTick, announce, vote, point, readCursors } = useRoom(my.sync);
   useEffect(() => { announcer.current = announce; }, [announce]);
   const limit = state?.limit ?? MAX_DOTS;
   const song = state?.song;
@@ -242,7 +242,7 @@ export function Room() {
 
       <footer className="flex flex-col gap-3 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:col-span-2 md:px-6 md:max-xl:[&_.btn]:px-3 md:max-xl:[&_.btn]:text-sm">
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-          <div className="w-full min-w-0 md:w-auto"><GenreVote poll={state} playing={state.song.vibe} onVote={(id) => void cast(id)} /></div>
+          <div className="w-full min-w-0 md:w-auto"><GenreVote poll={state} playing={state.song.vibe} now={now} onVote={(id) => void cast(id)} /></div>
           <div className="flex w-full items-center gap-1.5 md:hidden lg:flex lg:w-60" role="meter" aria-valuemin={0} aria-valuemax={limit} aria-valuenow={mine.length} aria-label="Your dots">
             <span className="mr-1.5 text-xs whitespace-nowrap text-muted">Your dots <strong className="text-cream tabular-nums">{mine.length}/{limit}</strong></span>
             {limit <= MARKS ? Array.from({ length: Math.max(limit, mine.length) }, (_, i) => (
