@@ -546,7 +546,7 @@ export class Engine {
       // The chord's three pad notes, short and soft, under whatever the crowd plays.
       const chord = this.pitches[this.chordOf(bar)];
       const kit = KITS[this.vibe.kit];
-      for (const row of [3, 4, 5]) playNote(this.ctx, this.lanes.pad, kit.pad, midiToHz(chord[row]), 0.42 * d.chuck * KIT_LEVEL[this.vibe.kit], time);
+      for (const row of [4, 5]) playNote(this.ctx, this.lanes.pad, kit.pad, midiToHz(chord[row]), 0.26 * d.chuck * KIT_LEVEL[this.vibe.kit], time);
     }
   }
 

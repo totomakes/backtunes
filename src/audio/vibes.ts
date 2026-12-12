@@ -72,20 +72,20 @@ export const VIBES: Record<VibeId, Vibe> = {
     chords: [
       { name: "Am", bass: [A, E], pad: [C, E, A], top: [A, E, C] },
       { name: "Dm", bass: [D, A], pad: [F, A, D], top: [D, A, F] },
-      { name: "E7", bass: [E, B], pad: [Gs, B, D], top: [E, B, Fs] },
+      { name: "E7", bass: [E, B], pad: [Gs, B, D], top: [E, B, D] },
       { name: "Am(add9)", bass: [A, E], pad: [C, E, A], top: [A, E, B] },
     ],
     drums: {
       kickPeak: 0.3,
       // The bombo: one and three, with a soft push into three.
       kick: "9.....4.9.......",
-      // The guacharaca: a long scrape on each beat, then two short ones leading into the next.
-      guiro: "9.979.979.979.97",
+      // The guacharaca: a long scrape on each beat, then two light short ones leading into the next.
+      guiro: "8.558.558.558.55",
       // The llamador marks every offbeat, the pulse dancers step to.
-      congaHigh: "..9...7...9...7.",
-      // The tambor alegre answers, leading back into the one.
-      congaLow: ".......6......78",
-      chuck: "..9...9...9...9.",
+      congaHigh: "..7...5...7...5.",
+      // The tambor alegre answers once, leading back into the one.
+      congaLow: "..............6.",
+      chuck: "..8...6...8...6.",
     },
   },
   synthwave: {
