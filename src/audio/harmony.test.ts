@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clashes, melodyPool, midiToHz, pitchTable } from "./harmony";
+import { clashes, keepApart, melodyPool, midiToHz, pitchTable } from "./harmony";
 import { ROWS, laneOf } from "./types";
 import { VIBE_LIST } from "./vibes";
 
@@ -41,5 +41,18 @@ describe.each(VIBE_LIST)("$name", (vibe) => {
 
   it("leaves enough notes to make a melody", () => {
     for (const c of vibe.chords) expect(melodyPool(c, vibe.scale).length).toBeGreaterThanOrEqual(4);
+  });
+});
+
+describe("notes that sound together", () => {
+  it("sparkle is one close chord inside an octave", () => {
+    for (const v of VIBE_LIST) for (const rows of pitchTable(v)) {
+      const s = rows.slice(-3);
+      expect(s[2] - s[0], v.name).toBeLessThan(12);
+      expect(midiToHz(s[2]), v.name).toBeLessThan(5000);
+    }
+  });
+  it("melody notes a tone apart do not play on the same step", () => {
+    expect(keepApart([["lead", 72], ["lead", 74], ["lead", 76], ["pad", 73]])).toEqual([true, false, true, true]);
   });
 });

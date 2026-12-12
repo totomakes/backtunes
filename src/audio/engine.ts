@@ -1,5 +1,5 @@
 import * as Tone from "tone";
-import { melodyPool, midiToHz, pitchTable } from "./harmony";
+import { keepApart, melodyPool, midiToHz, pitchTable } from "./harmony";
 import { planLoop, type Voice } from "./scheduler";
 import { STEPS_PER_BAR, type Dot, type Lane, type Seat } from "./types";
 import { seat } from "./field";
@@ -553,7 +553,10 @@ export class Engine {
   private playCrowd(voices: Voice[], step: number, bar: number, beat: number, sixteenth: number) {
     if (this.drumsAlone(bar)) return;
     const kit = KITS[this.vibe.kit];
-    for (const v of voices) {
+    const chord = this.pitches[this.chordOf(bar)];
+    const keep = keepApart(voices.map((v) => [v.lane, chord[v.row]]));
+    for (const [i, v] of voices.entries()) {
+      if (!keep[i] && !v.clipId) continue;
       // Keep up to a quarter step of how people really tapped. Loose, never late. Bass stays tight.
       const time = beat + (v.lane === "bass" ? 0 : v.lean * 0.25 * sixteenth);
       const hz = midiToHz(this.pitches[this.chordOf(bar)][v.row]);

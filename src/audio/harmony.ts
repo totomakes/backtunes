@@ -66,14 +66,34 @@ export function rowPitches(chord: Chord, scale: number[]): number[] {
   const pool = melodyPool(chord, scale).map((pc) => atOrAbove(pc, from)).sort((a, b) => a - b);
   const lead = Array.from({ length: LANES[2].rows }, (_, i) => pool[i % pool.length] + 12 * Math.floor(i / pool.length));
 
-  // A sparkle note that clashes drops a semitone, onto the very note it was fighting.
+  // Sparkle is one close chord, all three notes inside an octave just above the melody, so it rings
+  // like a bell instead of scattering across the top of hearing. A note that clashes drops a semitone,
+  // onto the very note it was fighting.
   const below = [root, fifth, ...pad, ...lead];
-  const sparkle = stack(chord.top, Math.max(FLOOR.sparkle, lead[lead.length - 1] + 1)).map((m) => (below.some((u) => clashes(u, m)) ? m - 1 : m));
+  const sparkleFrom = Math.max(FLOOR.sparkle, lead[lead.length - 1] + 1);
+  const sparkle = [...new Set(chord.top.map((pc) => atOrAbove(pc, sparkleFrom)))].sort((a, b) => a - b)
+    .map((m) => (below.some((u) => clashes(u, m)) ? m - 1 : m));
+  while (sparkle.length < 3) sparkle.push(sparkle[sparkle.length - 1] + 12);
   return [root, fifth, root + 12, ...pad, ...lead, ...sparkle];
 }
 
 /** All four bars of a vibe: table[bar][row] = MIDI note. */
 export const pitchTable = (vibe: Vibe): number[][] =>
   vibe.chords.map((c) => rowPitches(c, vibe.scale));
+
+/**
+ * Notes of one step that may sound together. Two melody or sparkle notes a tone or less apart blur
+ * into a cluster, so the later one sits out this step (the rotation gives it its turn later).
+ * `notes` are [lane, midi] in play order; returns which to keep.
+ */
+export function keepApart(notes: [lane: string, midi: number][]): boolean[] {
+  const high: number[] = [];
+  return notes.map(([lane, midi]) => {
+    if (lane !== "lead" && lane !== "sparkle") return true;
+    if (high.some((m) => Math.abs(m - midi) <= 2)) return false;
+    high.push(midi);
+    return true;
+  });
+}
 
 export const midiToHz = (m: number) => 440 * 2 ** ((m - 69) / 12);

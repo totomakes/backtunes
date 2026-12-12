@@ -16,7 +16,6 @@ import { Console, ConsoleLine } from "@/components/Console";
 import { Dancer } from "@/components/Dancer";
 import { CopyLink, InviteSheet, TigerQr } from "@/components/Invite";
 import { HomeLogo } from "@/components/Logo";
-import { DropCountdown } from "@/components/Moments";
 import { Guide } from "@/components/Guide";
 import { ReactButton, ReactionLayer } from "@/components/Reactions";
 import { Takes } from "@/components/Takes";
@@ -228,7 +227,6 @@ export function Room() {
         <Field className="absolute inset-0 size-full" dots={shown} mine={mine} leaving={leaving} beam={beam} hits={listen.on ? listen.hits : undefined} energy={listen.energy}
           cursors={readCursors} onCursor={point} onTap={put} onDraw={drawn} onTapDot={my.remove} onMove={my.move}
           label={`Open field with ${placed} dots. You have ${mine.length} of ${limit}. Tap anywhere to add one, or ${touch ? "hold, then drag" : "drag"} to draw a line of them.`} />
-        <DropCountdown song={state.song} tick={tick} />
         {!listen.needsTap && <Guide dots={mine.length} touch={touch} />}
         <ReactionLayer onReaction={onReaction} />
         {dropping && <p className="pointer-events-none absolute inset-3 grid place-items-center rounded-3xl border-2 border-dashed border-cream bg-ink/70 text-xl font-bold">Drop your sound here</p>}

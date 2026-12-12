@@ -82,7 +82,8 @@ Everything above except short missions, plus the Cumbia rework and a bigger phon
 - **Cumbia.** Rebuilt around A minor (Am, Dm, E7, Am add9), with the guacharaca, the llamador on the offbeats, a bass on 1 and 3, and a piano "chuck" on every offbeat.
 - **A sound for each genre.** House, Synthwave, Lo-Fi and Ambient each have their own instruments, and breakdowns change chords. Levels sit within about 1 dB of each other at 10 people (they were 4 dB apart).
 - **Longer melodies.** Seven notes per chord instead of four.
-- **Drop countdown and reactions.** "Drop in 4, 3, 2, 1" before every drop, and five emojis anyone can send.
+- **Reactions.** Five emojis anyone can send. (A drop countdown was tried and taken out.)
+- **More harmonious.** Sparkle plays one close chord just above the melody instead of spreading up to 8 kHz, and two melody notes a tone apart never sound on the same step.
 - **Feel your dot.** A short buzz on Android, a ring when your note sounds, and each new dot shows its player number for a moment.
 - **First visit guide.** Tap here, then draw a line, then gone for good.
 - **Screen stays awake** while the music plays.
