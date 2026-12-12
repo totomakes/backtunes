@@ -25,47 +25,47 @@ export interface Patch {
 
 /** Each genre plays the dots on its own instruments, so a vote changes the sound, not just the tempo. */
 export const KITS: Record<VibeId, Record<Lane, Patch>> = {
-  // Acid bass (with strong 2nd/3rd harmonics so laptops & phones hear every bassline), piano stab, warm saw lead, glassy bells.
+  // Pure forgiving Chaos-to-Harmony timbres: warm audible bass, lush slow-swell pads, smooth melodic pluck, glassy FM bells.
   house: {
-    bass: { oscs: [{ type: "sawtooth", ratio: 1 }, { type: "triangle", ratio: 2, level: 0.65 }], filter: { type: "lowpass", from: 980, to: 320, time: 0.26, q: 2.2 }, peak: 0.48, attack: 0.008, length: 0.38 },
-    pad: { oscs: [{ type: "triangle", ratio: 1 }, { type: "sine", ratio: 2, level: 0.55 }, { type: "sine", ratio: 3, level: 0.25 }], filter: { type: "lowpass", from: 4200, to: 1600, time: 0.3 }, peak: 0.34, attack: 0.004, length: 0.55 },
-    lead: { oscs: [{ type: "sawtooth", ratio: 1 }, { type: "triangle", ratio: 1.005, level: 0.9 }], filter: { type: "lowpass", from: 3800, to: 1400, time: 0.24, q: 1.4 }, peak: 0.34, attack: 0.005, length: 0.38 },
-    sparkle: { oscs: [{ type: "sine", ratio: 1 }], bell: { depth: 0.55, time: 0.16 }, peak: 0.28, attack: 0.004, length: 0.36 },
+    bass: { oscs: [{ type: "sawtooth", ratio: 1 }, { type: "triangle", ratio: 2, level: 0.45 }], filter: { type: "lowpass", from: 760, to: 220, time: 0.26, q: 2.0 }, peak: 0.4, attack: 0.008, length: 0.38 },
+    pad: { oscs: [{ type: "triangle", ratio: 1 }, { type: "sine", ratio: 1.004, level: 0.85 }], filter: { type: "lowpass", from: 1700, to: 1000, time: 0.5 }, peak: 0.26, attack: 0.065, length: 0.9 },
+    lead: { oscs: [{ type: "sawtooth", ratio: 1 }, { type: "triangle", ratio: 1.004, level: 0.75 }], filter: { type: "lowpass", from: 2500, to: 680, time: 0.24, q: 1.6 }, peak: 0.25, attack: 0.007, length: 0.36 },
+    sparkle: { oscs: [{ type: "sine", ratio: 1 }], bell: { depth: 0.48, time: 0.16 }, peak: 0.19, attack: 0.005, length: 0.34 },
   },
-  // Driving filtered bass, wide detuned pads, a square lead with vibrato, a quick arpeggio pluck.
+  // Warm analog bass, lush detuned pads, smooth retro lead with vibrato, soft arpeggio chime.
   synthwave: {
-    bass: { oscs: [{ type: "sawtooth", ratio: 1 }, { type: "sawtooth", ratio: 2, level: 0.55 }], filter: { type: "lowpass", from: 1100, to: 340, time: 0.2, q: 3.2 }, peak: 0.44, attack: 0.006, length: 0.32 },
-    pad: { oscs: [{ type: "sawtooth", ratio: 1 }, { type: "sawtooth", ratio: 1.008 }, { type: "sawtooth", ratio: 0.996 }], filter: { type: "lowpass", from: 1600, q: 0.8 }, peak: 0.2, attack: 0.1, length: 1.1 },
-    lead: { oscs: [{ type: "square", ratio: 1 }, { type: "sawtooth", ratio: 1.005 }], filter: { type: "lowpass", from: 2500, to: 1200, time: 0.3, q: 2 }, vibrato: { rate: 5, depth: 0.008 }, peak: 0.26, attack: 0.015, hold: 0.18, length: 0.42 },
-    sparkle: { oscs: [{ type: "sawtooth", ratio: 1 }], filter: { type: "lowpass", from: 4200, to: 1400, time: 0.09 }, peak: 0.2, attack: 0.003, length: 0.18 },
+    bass: { oscs: [{ type: "sawtooth", ratio: 1 }, { type: "triangle", ratio: 2, level: 0.5 }], filter: { type: "lowpass", from: 880, to: 260, time: 0.2, q: 2.6 }, peak: 0.38, attack: 0.006, length: 0.32 },
+    pad: { oscs: [{ type: "triangle", ratio: 1 }, { type: "sawtooth", ratio: 1.006, level: 0.45 }, { type: "sine", ratio: 0.996, level: 0.7 }], filter: { type: "lowpass", from: 1450, q: 0.8 }, peak: 0.22, attack: 0.09, length: 1.05 },
+    lead: { oscs: [{ type: "triangle", ratio: 1 }, { type: "sawtooth", ratio: 1.004, level: 0.65 }], filter: { type: "lowpass", from: 2300, to: 1050, time: 0.28, q: 1.6 }, vibrato: { rate: 4.8, depth: 0.007 }, peak: 0.24, attack: 0.015, hold: 0.16, length: 0.42 },
+    sparkle: { oscs: [{ type: "sine", ratio: 1 }, { type: "triangle", ratio: 2, level: 0.2 }], filter: { type: "lowpass", from: 3600, to: 1400, time: 0.12 }, peak: 0.18, attack: 0.004, length: 0.22 },
   },
-  // Round upright bass (audible octave body), electric piano chords, warm breathy lead, music box on top.
+  // Round upright bass, warm Rhodes electric piano chords, soft breathy lead, music box on top.
   lofi: {
-    bass: { oscs: [{ type: "sine", ratio: 1 }, { type: "triangle", ratio: 2, level: 0.7 }], filter: { type: "lowpass", from: 760, to: 280, time: 0.28 }, peak: 0.52, attack: 0.012, length: 0.45 },
-    pad: { oscs: [{ type: "sine", ratio: 1 }, { type: "sine", ratio: 2, level: 0.3 }], bell: { depth: 0.35, time: 0.35 }, filter: { type: "lowpass", from: 1800 }, peak: 0.32, attack: 0.01, length: 0.95 },
-    lead: { oscs: [{ type: "triangle", ratio: 1 }, { type: "sine", ratio: 2, level: 0.22 }], filter: { type: "lowpass", from: 2000, to: 1100, time: 0.3 }, vibrato: { rate: 4.2, depth: 0.006 }, peak: 0.34, attack: 0.02, length: 0.5 },
-    sparkle: { oscs: [{ type: "sine", ratio: 1 }], bell: { depth: 0.85, time: 0.08 }, peak: 0.22, attack: 0.003, length: 0.45 },
+    bass: { oscs: [{ type: "sine", ratio: 1 }, { type: "triangle", ratio: 2, level: 0.55 }], filter: { type: "lowpass", from: 640, to: 230, time: 0.28 }, peak: 0.44, attack: 0.012, length: 0.45 },
+    pad: { oscs: [{ type: "sine", ratio: 1 }, { type: "sine", ratio: 2, level: 0.28 }], bell: { depth: 0.32, time: 0.35 }, filter: { type: "lowpass", from: 1650 }, peak: 0.26, attack: 0.015, length: 0.95 },
+    lead: { oscs: [{ type: "triangle", ratio: 1 }, { type: "sine", ratio: 2, level: 0.18 }], filter: { type: "lowpass", from: 1900, to: 1000, time: 0.3 }, vibrato: { rate: 4.2, depth: 0.006 }, peak: 0.27, attack: 0.02, length: 0.5 },
+    sparkle: { oscs: [{ type: "sine", ratio: 1 }], bell: { depth: 0.75, time: 0.08 }, peak: 0.18, attack: 0.003, length: 0.42 },
   },
   // Everything slow to rise and long to fade: warm sub+octave bass, wide pads, flute-like lead, glass bells.
   ambient: {
-    bass: { oscs: [{ type: "sine", ratio: 1 }, { type: "triangle", ratio: 2, level: 0.45 }], filter: { type: "lowpass", from: 600, to: 240, time: 0.5 }, peak: 0.48, attack: 0.05, length: 0.9 },
-    pad: { oscs: [{ type: "triangle", ratio: 1 }, { type: "sine", ratio: 1.004 }], filter: { type: "lowpass", from: 1400 }, peak: 0.28, attack: 0.25, length: 1.8 },
-    lead: { oscs: [{ type: "sine", ratio: 1 }, { type: "triangle", ratio: 1, level: 0.5 }], vibrato: { rate: 3.5, depth: 0.005 }, peak: 0.3, attack: 0.05, length: 0.75 },
-    sparkle: { oscs: [{ type: "sine", ratio: 1 }], bell: { depth: 0.4, time: 0.5 }, peak: 0.2, attack: 0.01, length: 1.0 },
+    bass: { oscs: [{ type: "sine", ratio: 1 }, { type: "triangle", ratio: 2, level: 0.4 }], filter: { type: "lowpass", from: 560, to: 210, time: 0.5 }, peak: 0.4, attack: 0.05, length: 0.9 },
+    pad: { oscs: [{ type: "triangle", ratio: 1 }, { type: "sine", ratio: 1.004 }], filter: { type: "lowpass", from: 1350 }, peak: 0.24, attack: 0.22, length: 1.8 },
+    lead: { oscs: [{ type: "sine", ratio: 1 }, { type: "triangle", ratio: 1, level: 0.45 }], vibrato: { rate: 3.5, depth: 0.005 }, peak: 0.25, attack: 0.05, length: 0.75 },
+    sparkle: { oscs: [{ type: "sine", ratio: 1 }], bell: { depth: 0.38, time: 0.5 }, peak: 0.16, attack: 0.01, length: 1.0 },
   },
   cumbia: {
-    // Authentic Cumbia band: punchy audible electric tumbado bass (strong 2nd/3rd harmonics), dry crisp offbeat piano/guitarra, woody 3-reed Hohner accordion, bright marimba.
-    bass: { oscs: [{ type: "sine", ratio: 1 }, { type: "triangle", ratio: 2, level: 0.85 }, { type: "sawtooth", ratio: 2, level: 0.25 }], filter: { type: "lowpass", from: 920, to: 320, time: 0.22, q: 1.4 }, peak: 0.56, attack: 0.005, length: 0.28 },
-    pad: { oscs: [{ type: "triangle", ratio: 1 }, { type: "sawtooth", ratio: 2, level: 0.4 }, { type: "square", ratio: 1, level: 0.22 }], filter: { type: "lowpass", from: 2600, to: 1100, time: 0.09, q: 1.2 }, peak: 0.34, attack: 0.003, length: 0.12 },
-    lead: { oscs: [{ type: "sawtooth", ratio: 1 }, { type: "sawtooth", ratio: 1.004, level: 0.8 }, { type: "triangle", ratio: 0.996, level: 0.8 }], filter: { type: "lowpass", from: 3400, to: 1900, time: 0.26, q: 1.5 }, vibrato: { rate: 5.4, depth: 0.008 }, peak: 0.38, attack: 0.012, hold: 0.18, length: 0.4 },
-    sparkle: { oscs: [{ type: "triangle", ratio: 1 }, { type: "sine", ratio: 2, level: 0.35 }], filter: { type: "lowpass", from: 4800 }, peak: 0.32, attack: 0.003, length: 0.2 },
+    // Authentic Cumbia band with warm forgiving timbres: round tumbado bass, warm montuno keys, woody 3-reed accordion, marimba.
+    bass: { oscs: [{ type: "sine", ratio: 1 }, { type: "triangle", ratio: 2, level: 0.65 }], filter: { type: "lowpass", from: 780, to: 240, time: 0.22, q: 1.3 }, peak: 0.46, attack: 0.006, length: 0.28 },
+    pad: { oscs: [{ type: "triangle", ratio: 1 }, { type: "sine", ratio: 2, level: 0.45 }, { type: "sawtooth", ratio: 2, level: 0.16 }], filter: { type: "lowpass", from: 2100, to: 950, time: 0.11, q: 1.1 }, peak: 0.27, attack: 0.004, length: 0.16 },
+    lead: { oscs: [{ type: "sawtooth", ratio: 1 }, { type: "triangle", ratio: 1.004, level: 0.85 }, { type: "triangle", ratio: 0.996, level: 0.85 }], filter: { type: "lowpass", from: 2400, to: 1300, time: 0.26, q: 1.5 }, vibrato: { rate: 5.2, depth: 0.007 }, peak: 0.29, attack: 0.014, hold: 0.17, length: 0.38 },
+    sparkle: { oscs: [{ type: "triangle", ratio: 1 }, { type: "sine", ratio: 2, level: 0.25 }], filter: { type: "lowpass", from: 3400 }, peak: 0.22, attack: 0.003, length: 0.2 },
   },
 };
 
 /**
- * Each kit's level, balanced so every genre sits full and punchy across phones, laptops, and speakers.
+ * Clean, balanced kit levels across all 5 genres.
  */
-export const KIT_LEVEL: Record<VibeId, number> = { house: 1.15, cumbia: 1.05, synthwave: 0.95, lofi: 1.05, ambient: 0.85 };
+export const KIT_LEVEL: Record<VibeId, number> = { house: 1.05, cumbia: 0.95, synthwave: 0.9, lofi: 1.0, ambient: 0.85 };
 
 const QUIET = 0.001;
 

@@ -170,8 +170,8 @@ export function singAt({ samples: x, rate, marks }: Voice, hz: number): Float32A
 }
 
 /** How strongly a sound is made to ring on its note: a sound that has a pitch, and one that is only noise. */
-export const RING_PITCHED = 0.6;
-export const RING_NOISE = 0.97;
+export const RING_PITCHED = 0.55;
+export const RING_NOISE = 0.9;
 /** A ringing noise may carry on a little after the sound itself is over. */
 const RING_TAIL_SECONDS = 0.4;
 

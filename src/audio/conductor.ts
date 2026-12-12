@@ -24,10 +24,10 @@ export const SECTION_BARS = 8;
 
 const SECTIONS: Record<Section["name"], Section> = {
   groove: { name: "groove", kick: true, busyHats: false, density: { bass: 1, pad: 1, lead: 1, sparkle: 1 }, space: 1 },
-  lift: { name: "lift", kick: true, busyHats: true, density: { bass: 1, pad: 0.8, lead: 1.2, sparkle: 1.4 }, space: 1 },
-  wide: { name: "wide", kick: true, busyHats: false, density: { bass: 0.8, pad: 1.2, lead: 0.8, sparkle: 1 }, space: 1.3 },
-  breakdown: { name: "breakdown", kick: false, busyHats: false, density: { bass: 0.5, pad: 1.4, lead: 0.9, sparkle: 1.2 }, space: 1.7 },
-  drive: { name: "drive", kick: true, busyHats: true, density: { bass: 1.3, pad: 0.7, lead: 1.2, sparkle: 0.7 }, space: 0.8 },
+  lift: { name: "lift", kick: true, busyHats: true, density: { bass: 1, pad: 0.95, lead: 1.1, sparkle: 1.15 }, space: 1.05 },
+  wide: { name: "wide", kick: true, busyHats: false, density: { bass: 0.95, pad: 1.1, lead: 0.95, sparkle: 1 }, space: 1.25 },
+  breakdown: { name: "breakdown", kick: true, busyHats: false, density: { bass: 0.85, pad: 1.15, lead: 0.95, sparkle: 1.1 }, space: 1.45 },
+  drive: { name: "drive", kick: true, busyHats: true, density: { bass: 1.1, pad: 0.9, lead: 1.1, sparkle: 0.9 }, space: 0.9 },
 };
 
 /** A repeatable random number for a seed and a position. */

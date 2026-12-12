@@ -112,10 +112,10 @@ export class Engine {
   private limit = new Tone.Limiter(-1);
   readonly meter = new Tone.Analyser("fft", 128);
 
-  /** Present, punchy groove bed so the rhythm & bassline feel full and grounded. */
-  private drums = new Tone.Gain(1.05);
-  /** Crowd dots sit cleanly in the pocket with the groove without overpowering it. */
-  private crowd = new Tone.Gain(0.94);
+  /** Clean rhythmic groove bed that supports without fighting players' dots. */
+  private drums = new Tone.Gain(0.88);
+  /** Crowd dots carry 100% of the harmonic melody and sit naturally with the groove. */
+  private crowd = new Tone.Gain(1.0);
   private duck = new Tone.Gain(1);
   private toReverb = new Tone.Gain(0.34);
   private toDelay = new Tone.Gain(0.25);
@@ -399,8 +399,8 @@ export class Engine {
   }
 
   private openUp(time: number) {
-    this.crowd.gain.cancelScheduledValues(time).rampTo(0.94, 0.1, time);
-    this.drums.gain.cancelScheduledValues(time).rampTo(1.05, 0.05, time);
+    this.crowd.gain.cancelScheduledValues(time).rampTo(1.0, 0.1, time);
+    this.drums.gain.cancelScheduledValues(time).rampTo(0.88, 0.05, time);
     this.sweep.frequency.cancelScheduledValues(time).rampTo(OPEN, 0.2, time);
   }
 
@@ -438,7 +438,7 @@ export class Engine {
         this.sweep.frequency.setValueAtTime(INTRO_HZ, time);
         this.sweep.frequency.exponentialRampToValueAtTime(OPEN, time + four);
       } else if (into === INTRO_BARS) {
-        this.crowd.gain.rampTo(0.94, 0.02, time);
+        this.crowd.gain.rampTo(1.0, 0.02, time);
       } else if (into === closing) {
         // Closing: the crowd has stopped, and the filter closes over the drums for two bars.
         this.sweep.frequency.setValueAtTime(OPEN, time);
@@ -572,18 +572,22 @@ export class Engine {
     if (d.congaHigh) this.kit.congaHigh(d.congaHigh, time);
     if (d.congaLow) this.kit.congaLow(d.congaLow, time);
     if (d.cowbell) this.kit.cowbell(d.cowbell, time);
+    // Adaptive Cumbia Bajo Tumbao & Chuck: full groove when Bass/Chords are empty,
+    // automatically ducking aside when players drop their own dots in those zones!
+    const playerBassDots = this.dots.some((dot) => dot.userId !== "starter" && dot.y > 0.78);
+    const playerPadDots = this.dots.some((dot) => dot.userId !== "starter" && dot.y > 0.55 && dot.y <= 0.78);
     if (d.tumbao && d.tumbao !== ".") {
-      // Full, grounded 3-3-2 Cumbia Bajo Tumbao.
       const chord = this.pitches[this.chordOf(bar)];
       const kit = KITS[this.vibe.kit];
       const bassMidi = d.tumbao === "R" ? chord[0] : d.tumbao === "3" ? chord[3] - 12 : chord[1];
-      playNote(this.ctx, this.drums, kit.bass, midiToHz(bassMidi), 0.84 * KIT_LEVEL[this.vibe.kit], time, 0.65);
+      const level = (playerBassDots ? 0.26 : 0.72) * KIT_LEVEL[this.vibe.kit];
+      playNote(this.ctx, this.drums, kit.bass, midiToHz(bassMidi), level, time, 0.55);
     }
     if (d.chuck) {
-      // Crisp, grounded dry offbeat montuno chuck.
       const chord = this.pitches[this.chordOf(bar)];
       const kit = KITS[this.vibe.kit];
-      for (const row of [3, 4, 5]) playNote(this.ctx, this.drums, kit.pad, midiToHz(chord[row]), 0.42 * d.chuck * KIT_LEVEL[this.vibe.kit], time, 0.62);
+      const level = (playerPadDots ? 0.16 : 0.34) * d.chuck * KIT_LEVEL[this.vibe.kit];
+      for (const row of [3, 4, 5]) playNote(this.ctx, this.drums, kit.pad, midiToHz(chord[row]), level, time, 0.55);
     }
   }
 
@@ -612,12 +616,9 @@ export class Engine {
     }
   }
 
-  /**
-   * Which of the genre's four chords plays in a bar. A breakdown takes them in another order, starting
-   * away from home, so the music lifts there and lands back on the home chord with the beat.
-   */
+  /** Steady 4-bar chord progression so random dots always groove predictably into harmony. */
   private chordOf(bar: number) {
-    return (this.section.name === "breakdown" ? BREAKDOWN_CHORDS : [0, 1, 2, 3])[bar % 4];
+    return bar % 4;
   }
 
   /** The note a clip plays in this bar, followed by one clean harmony note (avoids 3-voice PSOLA mud). */
