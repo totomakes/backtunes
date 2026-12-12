@@ -74,7 +74,13 @@ export function Room() {
   const { room, me, state, others, error, online, now, songTick, announce, vote, point, readCursors, react, onReaction } = useRoom(my.sync);
   useEffect(() => { announcer.current = announce; }, [announce]);
   const limit = state?.limit ?? MAX_DOTS;
-  const song = state?.song;
+  const [soloVibe, setSoloVibe] = useState<string | null>(null);
+  const activeSoloVibe = (state?.people ?? 1) <= 1 && soloVibe && state?.song.vibe !== soloVibe ? soloVibe : null;
+  const song = useMemo(() => {
+    const base = state?.song;
+    if (!base || !activeSoloVibe) return base;
+    return { ...base, from: activeSoloVibe, vibe: activeSoloVibe };
+  }, [state?.song, activeSoloVibe]);
 
   const placed = others.length + mine.length;
   // Four soft starter notes keep an empty room from being silent.
@@ -102,8 +108,9 @@ export function Room() {
   }, [vibe, cleared, setNote, forget]);
 
   const cast = async (choice: string) => {
-    // When solo playing, switch the local engine on the very next bar immediately with zero cooldown wait!
+    // When solo playing, switch immediately (next bar) without waiting for the DB's crowd cooldown!
     if (choice !== "clear" && (state?.people ?? 1) <= 1) {
+      setSoloVibe(choice);
       listen.switchGenreNow(choice);
       setNote(`Switching to ${vibeOf(choice).name} on the next bar.`);
     }
@@ -322,7 +329,7 @@ export function Room() {
       <footer className="flex flex-col gap-2 px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:gap-3 md:p-4 md:pb-[max(1rem,env(safe-area-inset-bottom))] md:col-span-2 md:px-6 md:max-xl:[&_.btn]:px-3 md:max-xl:[&_.btn]:text-sm">
         {narrow && <ConsoleLine docked onOpen={() => setShowConsole((on) => !on)} />}
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 max-md:contents">
-          <div className="w-full min-w-0 md:w-auto"><GenreVote poll={state} playing={state.song.vibe} now={now} onVote={(id) => void cast(id)} /></div>
+          <div className="w-full min-w-0 md:w-auto"><GenreVote poll={state} playing={vibe ?? state.song.vibe} now={now} onVote={(id) => void cast(id)} /></div>
           <div className="hidden w-60 items-center gap-1.5 lg:flex" role="meter" aria-valuemin={0} aria-valuemax={limit} aria-valuenow={mine.length} aria-label="Your dots">
             <span className="mr-1.5 text-xs whitespace-nowrap text-muted">Your dots <strong className="text-cream tabular-nums">{mine.length}/{limit}</strong></span>
             {limit <= MARKS ? Array.from({ length: Math.max(limit, mine.length) }, (_, i) => (
