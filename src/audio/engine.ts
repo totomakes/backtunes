@@ -112,10 +112,10 @@ export class Engine {
   private limit = new Tone.Limiter(-1);
   readonly meter = new Tone.Analyser("fft", 128);
 
-  /** Balanced groove bed: punchy and clear without drowning out players' dots. */
-  private drums = new Tone.Gain(0.84);
-  /** Crowd dots sit gently ahead (+1.2 dB) so every tap shines in harmony with the beat. */
-  private crowd = new Tone.Gain(1.15);
+  /** Present, punchy groove bed so the rhythm & bassline feel full and grounded. */
+  private drums = new Tone.Gain(1.05);
+  /** Crowd dots sit cleanly in the pocket with the groove without overpowering it. */
+  private crowd = new Tone.Gain(0.94);
   private duck = new Tone.Gain(1);
   private toReverb = new Tone.Gain(0.34);
   private toDelay = new Tone.Gain(0.25);
@@ -399,8 +399,8 @@ export class Engine {
   }
 
   private openUp(time: number) {
-    this.crowd.gain.cancelScheduledValues(time).rampTo(1.15, 0.1, time);
-    this.drums.gain.cancelScheduledValues(time).rampTo(0.84, 0.05, time);
+    this.crowd.gain.cancelScheduledValues(time).rampTo(0.94, 0.1, time);
+    this.drums.gain.cancelScheduledValues(time).rampTo(1.05, 0.05, time);
     this.sweep.frequency.cancelScheduledValues(time).rampTo(OPEN, 0.2, time);
   }
 
@@ -438,7 +438,7 @@ export class Engine {
         this.sweep.frequency.setValueAtTime(INTRO_HZ, time);
         this.sweep.frequency.exponentialRampToValueAtTime(OPEN, time + four);
       } else if (into === INTRO_BARS) {
-        this.crowd.gain.rampTo(1.15, 0.02, time);
+        this.crowd.gain.rampTo(0.94, 0.02, time);
       } else if (into === closing) {
         // Closing: the crowd has stopped, and the filter closes over the drums for two bars.
         this.sweep.frequency.setValueAtTime(OPEN, time);
@@ -573,17 +573,17 @@ export class Engine {
     if (d.congaLow) this.kit.congaLow(d.congaLow, time);
     if (d.cowbell) this.kit.cowbell(d.cowbell, time);
     if (d.tumbao && d.tumbao !== ".") {
-      // Balanced 3-3-2 Cumbia Bajo Tumbao: clearly felt and heard alongside players' dots.
+      // Full, grounded 3-3-2 Cumbia Bajo Tumbao.
       const chord = this.pitches[this.chordOf(bar)];
       const kit = KITS[this.vibe.kit];
       const bassMidi = d.tumbao === "R" ? chord[0] : d.tumbao === "3" ? chord[3] - 12 : chord[1];
-      playNote(this.ctx, this.drums, kit.bass, midiToHz(bassMidi), 0.72 * KIT_LEVEL[this.vibe.kit], time, 0.62);
+      playNote(this.ctx, this.drums, kit.bass, midiToHz(bassMidi), 0.84 * KIT_LEVEL[this.vibe.kit], time, 0.65);
     }
     if (d.chuck) {
-      // Balanced dry offbeat montuno chuck.
+      // Crisp, grounded dry offbeat montuno chuck.
       const chord = this.pitches[this.chordOf(bar)];
       const kit = KITS[this.vibe.kit];
-      for (const row of [3, 4, 5]) playNote(this.ctx, this.drums, kit.pad, midiToHz(chord[row]), 0.36 * d.chuck * KIT_LEVEL[this.vibe.kit], time, 0.6);
+      for (const row of [3, 4, 5]) playNote(this.ctx, this.drums, kit.pad, midiToHz(chord[row]), 0.42 * d.chuck * KIT_LEVEL[this.vibe.kit], time, 0.62);
     }
   }
 
