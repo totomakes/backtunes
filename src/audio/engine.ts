@@ -583,11 +583,11 @@ export class Engine {
     // Piano and bass are backing: they sit on the drum bus, and the montuno softens when players fill the chords.
     const playerPadDots = this.dots.some((dot) => dot.userId !== "starter" && dot.y > 0.55 && dot.y <= 0.78);
     if (d.montuno) {
-      // The montuno breaks the chord up: octaves on the top note, then the notes inside, back and forth.
+      // The montuno breaks the chord up: octaves on the top note, then the two notes under it, back and forth.
       const shape = this.base[this.chordOf(bar)];
       const top = shape[shape.length - 1];
       const hit = [...this.vibe.drums.montuno!.slice(0, step)].filter((c) => c !== ".").length;
-      const notes = hit % 2 === 0 ? [top - 12, top] : shape.slice(0, -1);
+      const notes = hit % 2 === 0 ? [top - 12, top] : shape.slice(-3, -1);
       const each = (playerPadDots ? 0.16 : 0.36) * d.montuno * level * Math.sqrt(2 / notes.length);
       for (const m of notes) playNote(this.ctx, this.drums, kit.pad, midiToHz(m), each, time);
     }
@@ -607,6 +607,8 @@ export class Engine {
     const keep = keepApart(voices.map((v) => [v.lane, chord[v.row]]));
     // Every melody and sparkle note sounding this step, so an added third never rubs against one.
     const high = voices.filter((v, i) => keep[i] && (v.lane === "lead" || v.lane === "sparkle")).map((v) => chord[v.row]);
+    // One second voice per step, like a single second trumpet: enough for the sound, light on phones.
+    let thirds = 0;
     for (const [i, v] of voices.entries()) {
       if (!keep[i] && !v.clipId) continue;
       // Lock tightly to the 16th-note grid so even 70 random taps groove cleanly instead of flamming.
@@ -622,7 +624,7 @@ export class Engine {
         playNote(this.ctx, this.toReverb, SHIMMER, midiToHz(choir[0]), gain, time);
       } else {
         playNote(this.ctx, this.lanes[v.lane], kit[v.lane], hz, gain * KIT_LEVEL[this.vibe.kit], time, v.brightness);
-        if (this.vibe.key && v.lane === "lead") this.playThird(chord[v.row], chord, bar, high, gain, time, v.brightness);
+        if (this.vibe.key && v.lane === "lead" && thirds === 0 && this.playThird(chord[v.row], chord, bar, high, gain, time, v.brightness)) thirds++;
       }
       this.hits.push({ time, lane: v.lane, dots: v.dots });
     }
@@ -632,11 +634,12 @@ export class Engine {
    * The accordion's second voice: the melody note again a third lower, softer, as cumbia accordions
    * and brass sections play their tunes. Skipped when the third would rub against anything sounding.
    */
-  private playThird(midi: number, chord: number[], bar: number, high: number[], gain: number, time: number, brightness?: number) {
+  private playThird(midi: number, chord: number[], bar: number, high: number[], gain: number, time: number, brightness?: number): boolean {
     const third = thirdBelow(midi, this.vibe.chords[this.chordOf(bar)], this.vibe.key!, chord.slice(0, 6));
-    if (third === undefined || high.some((m) => m !== midi && (Math.abs(m - third) <= 2 || rub(m, third)))) return;
+    if (third === undefined || high.some((m) => m !== midi && (Math.abs(m - third) <= 2 || rub(m, third)))) return false;
     high.push(third);
     playNote(this.ctx, this.lanes.lead, KITS[this.vibe.kit].lead, midiToHz(third), gain * 0.62 * KIT_LEVEL[this.vibe.kit], time, brightness);
+    return true;
   }
 
   /** Steady 4-bar chord progression so random dots always groove predictably into harmony. */

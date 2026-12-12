@@ -56,7 +56,7 @@ export const KITS: Record<VibeId, Record<Lane, Patch>> = {
   cumbia: {
     // Salsa band: baby bass, piano, a trumpet section, vibraphone.
     bass: { oscs: [{ type: "sine", ratio: 1 }, { type: "triangle", ratio: 2, level: 0.35 }], filter: { type: "lowpass", from: 900, to: 260, time: 0.3 }, peak: 0.46, attack: 0.01, length: 0.55 },
-    pad: { oscs: [{ type: "triangle", ratio: 1 }, { type: "sine", ratio: 2, level: 0.4 }, { type: "sine", ratio: 4, level: 0.08 }], filter: { type: "lowpass", from: 3400, to: 1100, time: 0.25 }, peak: 0.27, attack: 0.003, length: 0.42 },
+    pad: { oscs: [{ type: "triangle", ratio: 1 }, { type: "sine", ratio: 2, level: 0.45 }], filter: { type: "lowpass", from: 3400, to: 1100, time: 0.25 }, peak: 0.27, attack: 0.003, length: 0.42 },
     lead: { oscs: [{ type: "sawtooth", ratio: 1 }, { type: "sawtooth", ratio: 1.005 }], filter: { type: "lowpass", from: 1100, to: 3000, time: 0.05, q: 1.2 }, vibrato: { rate: 5.2, depth: 0.006 }, peak: 0.23, attack: 0.03, hold: 0.14, length: 0.3 },
     sparkle: { oscs: [{ type: "sine", ratio: 1 }, { type: "sine", ratio: 4, level: 0.15 }], bell: { depth: 0.2, time: 0.4 }, peak: 0.22, attack: 0.003, length: 0.7 },
   },
@@ -65,7 +65,7 @@ export const KITS: Record<VibeId, Record<Lane, Patch>> = {
 /**
  * Clean, balanced kit levels across all 5 genres.
  */
-export const KIT_LEVEL: Record<VibeId, number> = { house: 1.05, cumbia: 0.95, synthwave: 0.9, lofi: 1.0, ambient: 0.85 };
+export const KIT_LEVEL: Record<VibeId, number> = { house: 1.05, cumbia: 0.83, synthwave: 0.9, lofi: 1.0, ambient: 0.85 };
 
 const QUIET = 0.001;
 

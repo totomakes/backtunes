@@ -91,8 +91,8 @@ export const VIBES: Record<VibeId, Vibe> = {
       kick: "5...............",
       // 2-3 son clave: two hits, then three.
       clave: "..9.9...9..9..9.",
-      // The bongo bell on every beat, the downbeats stronger.
-      cowbell: "7.4.6.4.7.4.6.4.",
+      // The bongo bell on the beat, the one stronger.
+      cowbell: "7...5...7...5...",
       // Conga tumbao: a slap on two, two open tones on four and its "and".
       congaHigh: "..7.......7.....",
       congaLow: "......76......76",
