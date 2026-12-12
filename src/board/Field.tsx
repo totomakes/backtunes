@@ -134,40 +134,18 @@ export function Field(props: FieldProps) {
       g.fillStyle = haze;
       g.fillRect(0, 0, w, h);
 
-      // Where you are: 16-step beat grid + clearly defined register band dividers and subtitles.
-      for (let s = 1; s < 16; s++) {
-        const isBeat = s % 4 === 0;
-        g.fillStyle = `rgba(${CREAM},${isBeat ? 0.09 : 0.03})`;
-        g.fillRect((s / 16) * w - 0.5, 0, 1, h);
-      }
-      const SUBTITLES: Record<string, string> = {
-        bass: "60–180 Hz · Low End",
-        pad: "200–600 Hz · Harmony",
-        lead: "500–2 kHz · Voice & Lead",
-        sparkle: "2–6 kHz · Bells & Highs",
-      };
-      const type = Math.max(12, Math.min(17, side * 0.023));
-      const subType = Math.max(9.5, Math.min(11.5, side * 0.015));
+      // Open, free painterly field: faint beat markers and clean floating zone names (no boxy grid lines).
+      g.fillStyle = `rgba(${CREAM},0.07)`;
+      for (let beat = 1; beat < 4; beat++) g.fillRect((beat / 4) * w - 0.5, 0, 1, h);
+      const type = Math.max(12, Math.min(18, side * 0.024));
+      g.font = `600 ${type}px ${getComputedStyle(el).fontFamily}`;
       g.textBaseline = "middle";
       let floor = h;
-      for (let idx = 0; idx < LANES.length; idx++) {
-        const lane = LANES[idx];
-        const bandH = lane.height * h;
-        const topEdge = floor - bandH;
-        const middle = floor - bandH / 2;
-        const laneColor = colorAt(1 - middle / h);
-        // Subtle crisp horizontal divider between register bands
-        if (idx < LANES.length - 1) {
-          g.fillStyle = `rgba(${CREAM},0.11)`;
-          g.fillRect(0, topEdge, w, 1);
-        }
-        g.font = `700 ${type}px ${getComputedStyle(el).fontFamily}`;
-        g.fillStyle = `rgba(${laneColor},0.85)`;
-        g.fillText(lane.label, 12, topEdge + 18);
-        g.font = `500 ${subType}px ${getComputedStyle(el).fontFamily}`;
-        g.fillStyle = `rgba(${CREAM},0.38)`;
-        g.fillText(SUBTITLES[lane.id] ?? "", 12, topEdge + 18 + type * 0.95);
-        floor = topEdge;
+      for (const lane of LANES) {
+        const middle = floor - (lane.height * h) / 2;
+        g.fillStyle = `rgba(${colorAt(1 - middle / h)},0.75)`;
+        g.fillText(lane.label, 12, middle);
+        floor -= lane.height * h;
       }
 
       // The beam: a soft trail of light moving right, tinted subtly to the active genre.
@@ -345,36 +323,6 @@ export function Field(props: FieldProps) {
         }
       }
       for (const n of glide.keys()) if (!seen.has(n)) glide.delete(n);
-      // Local hover ghost preview: shows exact beat step & register zone before tapping.
-      if (hover.current) {
-        const hx = hover.current.x * w;
-        const hy = hover.current.y * h;
-        const hCol = colorAt(1 - hover.current.y);
-        const stepNum = Math.min(16, Math.floor(hover.current.x * 16) + 1);
-        let rem = 1 - hover.current.y;
-        let zoneLabel = LANES[LANES.length - 1].label;
-        for (const ln of LANES) {
-          if (rem < ln.height) { zoneLabel = ln.label; break; }
-          rem -= ln.height;
-        }
-        g.globalAlpha = 0.72;
-        g.strokeStyle = `rgba(${hCol},0.85)`;
-        g.lineWidth = 1.5;
-        g.beginPath();
-        g.arc(hx, hy, base * 1.35, 0, TURN);
-        g.stroke();
-        const tag = `${zoneLabel} · ${stepNum}/16`;
-        g.font = `600 11px ${getComputedStyle(el).fontFamily}`;
-        const tw = g.measureText(tag).width + 12;
-        const tx = Math.min(w - tw - 8, hx + 12);
-        const ty = Math.max(24, hy - 14);
-        g.fillStyle = "rgba(14,21,19,0.82)";
-        g.beginPath();
-        g.roundRect(tx, ty - 10, tw, 20, 10);
-        g.fill();
-        g.fillStyle = `rgb(${hCol})`;
-        g.fillText(tag, tx + 6, ty);
-      }
       g.globalAlpha = 1;
       if (everyone.length) first = false;
       if (born.size > 4000) born.clear();

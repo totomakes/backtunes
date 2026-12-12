@@ -22,8 +22,8 @@ describe.each(VIBE_LIST)("$name", (vibe) => {
   });
 
   it("keeps each layer rising inside its own register, with no overlap", () => {
-    // Bass tops out at 180 Hz in the document. The extra octave note takes ours to 233 (B flat).
-    const range = { bass: [60, 234], pad: [200, 600], lead: [500, 2000], sparkle: [1950, 8400] };
+    // Psychoacoustic sweet-spot ranges: warm bass, lush midrange pads, singable lead, glassy non-piercing sparkle.
+    const range = { bass: [54, 240], pad: [125, 460], lead: [255, 1150], sparkle: [520, 2200] };
     for (const bar of table) {
       for (const [id, [min, max]] of Object.entries(range)) {
         const hz = bar.filter((_, r) => laneOf(r).id === id).map(midiToHz);

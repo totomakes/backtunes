@@ -28,6 +28,8 @@ export interface Drums {
   congaLow?: string;
   /** Cumbia cowbell (campana) accent on the beat. */
   cowbell?: string;
+  /** Cumbia walking bassline pattern: 'R' = root, '3' = third, '5' = fifth, '.' = rest. */
+  tumbao?: string;
   /** Short organ chords on the offbeats, the "chuck" of cumbia. Played on the chord, not by the dots. */
   chuck?: string;
 }
@@ -78,18 +80,20 @@ export const VIBES: Record<VibeId, Vibe> = {
       { name: "E7", bass: [E, B], pad: [Gs, B, D], top: [E, B, D] },
     ],
     drums: {
-      kickPeak: 0.34,
+      kickPeak: 0.32,
       // Authentic bombo bounce: 1, & of 2, 3, & of 4.
-      kick: "9.....5.9.....4.",
-      // Driving guacharaca / güiro: long scrape on each beat + crisp double-scrape into the next.
-      guiro: "9.679.679.679.67",
-      // Llamador marks every offbeat — the pulse dancers step to.
-      congaHigh: "..8...6...8...6.",
-      // Tambor alegre conversational answer leading back into the one.
-      congaLow: "..........5.6.8.",
-      // Campana (cowbell) steady quarter-note drive.
-      cowbell: "7...5...7...5...",
-      // Offbeat piano/organ montuno "chuck" on every upbeat.
+      kick: "9.....5.9.....5.",
+      // Driving guacharaca / güiro: unmistakable "SHHH chi-ka SHHH chi-ka".
+      guiro: "9.789.789.789.78",
+      // Conga slap on 2 & 4.
+      congaHigh: "....8.......8...",
+      // Open tumbadora double-hit ("tum-pa-tum-pa-ta-KA").
+      congaLow: "......67......67",
+      // Subtle campana (cowbell) pulse.
+      cowbell: "5...5...5...5...",
+      // Iconic Cumbia Bajo Tumbao walking bass arpeggio (Root -> 3rd -> 5th).
+      tumbao: "R...3.5.R...3.5.",
+      // Punchy offbeat piano/organ montuno "chuck" on every upbeat.
       chuck: "..9...8...9...8.",
     },
   },

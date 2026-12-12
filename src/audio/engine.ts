@@ -558,11 +558,18 @@ export class Engine {
     if (d.congaHigh) this.kit.congaHigh(d.congaHigh, time);
     if (d.congaLow) this.kit.congaLow(d.congaLow, time);
     if (d.cowbell) this.kit.cowbell(d.cowbell, time);
-    if (d.chuck) {
-      // Full crisp offbeat montuno triad (rows 3, 4, 5) — unmistakable cumbia bounce.
+    if (d.tumbao && d.tumbao !== ".") {
+      // Authentic Cumbia Bajo Tumbao walking bassline (Root -> 3rd -> 5th) — the unmistakable soul of Cumbia!
       const chord = this.pitches[this.chordOf(bar)];
       const kit = KITS[this.vibe.kit];
-      for (const row of [3, 4, 5]) playNote(this.ctx, this.lanes.pad, kit.pad, midiToHz(chord[row]), 0.34 * d.chuck * KIT_LEVEL[this.vibe.kit], time);
+      const bassMidi = d.tumbao === "R" ? chord[0] : d.tumbao === "3" ? chord[3] - 12 : chord[1];
+      playNote(this.ctx, this.lanes.bass, kit.bass, midiToHz(bassMidi), 0.72 * KIT_LEVEL[this.vibe.kit], time);
+    }
+    if (d.chuck) {
+      // Full crisp offbeat montuno triad (rows 3, 4, 5) in warm octave 3–4 — unmistakable cumbia bounce.
+      const chord = this.pitches[this.chordOf(bar)];
+      const kit = KITS[this.vibe.kit];
+      for (const row of [3, 4, 5]) playNote(this.ctx, this.lanes.pad, kit.pad, midiToHz(chord[row]), 0.42 * d.chuck * KIT_LEVEL[this.vibe.kit], time);
     }
   }
 

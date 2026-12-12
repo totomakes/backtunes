@@ -21,11 +21,13 @@ const mod12 = (n: number) => ((n % 12) + 12) % 12;
 export const clashes = (lo: number, hi: number) => mod12(hi - lo) === 1;
 
 /**
- * Lowest MIDI note each layer may start on: 62, 208, 523 and 1976 Hz. Layers start within an
- * octave of it, which gives bass 60-180 Hz (its added octave note reaches 233), pads
- * 200-600 Hz, melody 500 Hz-2 kHz (seven notes) and sparkle from 2 kHz up.
+ * Psychoacoustic sweet-spot register floors (Plomp-Levelt consonance):
+ *   bass:    MIDI 33 (A1, 55 Hz)   -> warm sub/low end (55–220 Hz)
+ *   pad:     MIDI 48 (C3, 131 Hz)  -> warm lush midrange chords (130–420 Hz)
+ *   lead:    MIDI 60 (C4, 262 Hz)  -> human singing/melody sweet spot (260–1,050 Hz)
+ *   sparkle: MIDI 74 (D5, 587 Hz)  -> warm glassy bells/chimes (580–1,950 Hz, zero piercing 2–4 kHz screech!)
  */
-const FLOOR = { bass: 35, pad: 56, lead: 72, sparkle: 95 };
+const FLOOR = { bass: 33, pad: 48, lead: 60, sparkle: 74 };
 
 /** First note with pitch class `pc` at or above `floor`. */
 const atOrAbove = (pc: number, floor: number) => floor + mod12(pc - floor);
@@ -66,9 +68,7 @@ export function rowPitches(chord: Chord, scale: number[]): number[] {
   const pool = melodyPool(chord, scale).map((pc) => atOrAbove(pc, from)).sort((a, b) => a - b);
   const lead = Array.from({ length: LANES[2].rows }, (_, i) => pool[i % pool.length] + 12 * Math.floor(i / pool.length));
 
-  // Sparkle is one close chord, all three notes inside an octave just above the melody, so it rings
-  // like a bell instead of scattering across the top of hearing. A note that clashes drops a semitone,
-  // onto the very note it was fighting.
+  // Sparkle is one close consonant chord inside an octave above the melody (warm celesta/bell range).
   const below = [root, fifth, ...pad, ...lead];
   const sparkleFrom = Math.max(FLOOR.sparkle, lead[lead.length - 1] + 1);
   const sparkle = [...new Set(chord.top.map((pc) => atOrAbove(pc, sparkleFrom)))].sort((a, b) => a - b)

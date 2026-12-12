@@ -29,8 +29,8 @@ export const KITS: Record<VibeId, Record<Lane, Patch>> = {
   house: {
     bass: { oscs: [{ type: "sawtooth", ratio: 1 }], filter: { type: "lowpass", from: 520, to: 115, time: 0.28, q: 2.5 }, peak: 0.34, attack: 0.01, length: 0.38 },
     pad: { oscs: [{ type: "triangle", ratio: 1 }, { type: "sine", ratio: 2, level: 0.5 }, { type: "sine", ratio: 3, level: 0.2 }], filter: { type: "lowpass", from: 3200, to: 900, time: 0.3 }, peak: 0.24, attack: 0.004, length: 0.55 },
-    lead: { oscs: [{ type: "sawtooth", ratio: 1 }, { type: "sawtooth", ratio: 1.007 }], filter: { type: "lowpass", from: 3000, to: 700, time: 0.24, q: 3 }, peak: 0.18, attack: 0.008, length: 0.34 },
-    sparkle: { oscs: [{ type: "sine", ratio: 1 }], bell: { depth: 0.6, time: 0.16 }, peak: 0.16, attack: 0.005, length: 0.28 },
+    lead: { oscs: [{ type: "sawtooth", ratio: 1 }, { type: "triangle", ratio: 1.005, level: 0.8 }], filter: { type: "lowpass", from: 2100, to: 650, time: 0.24, q: 1.8 }, peak: 0.2, attack: 0.008, length: 0.36 },
+    sparkle: { oscs: [{ type: "sine", ratio: 1 }], bell: { depth: 0.45, time: 0.16 }, peak: 0.15, attack: 0.005, length: 0.32 },
   },
   // Driving filtered bass, wide detuned pads, a square lead with vibrato, a quick arpeggio pluck.
   synthwave: {
@@ -54,11 +54,11 @@ export const KITS: Record<VibeId, Record<Lane, Patch>> = {
     sparkle: { oscs: [{ type: "sine", ratio: 1 }], bell: { depth: 0.4, time: 0.5 }, peak: 0.12, attack: 0.01, length: 1.0 },
   },
   cumbia: {
-    // Punchy tumbado electric bass, crisp offbeat Farfisa/piano montuno, 3-reed musette accordion, marimba.
-    bass: { oscs: [{ type: "sine", ratio: 1 }, { type: "triangle", ratio: 2, level: 0.45 }], filter: { type: "lowpass", from: 560, to: 170, time: 0.2 }, peak: 0.42, attack: 0.006, length: 0.28 },
-    pad: { oscs: [{ type: "square", ratio: 1, level: 0.55 }, { type: "triangle", ratio: 2, level: 0.7 }, { type: "sine", ratio: 3, level: 0.25 }], filter: { type: "bandpass", from: 1550, q: 1.2 }, peak: 0.26, attack: 0.005, length: 0.14 },
-    lead: { oscs: [{ type: "sawtooth", ratio: 1 }, { type: "sawtooth", ratio: 1.005, level: 0.75 }, { type: "triangle", ratio: 0.995, level: 0.65 }], filter: { type: "lowpass", from: 2400, to: 1450, time: 0.26, q: 2.2 }, vibrato: { rate: 5.4, depth: 0.009 }, peak: 0.22, attack: 0.014, hold: 0.16, length: 0.36 },
-    sparkle: { oscs: [{ type: "triangle", ratio: 1 }, { type: "sine", ratio: 2, level: 0.25 }], filter: { type: "lowpass", from: 4200 }, peak: 0.18, attack: 0.003, length: 0.15 },
+    // Authentic Cumbia band: warm round tumbado bass, percussive piano/organ montuno, woody 3-reed Hohner/M1 musette accordion, marimba.
+    bass: { oscs: [{ type: "sine", ratio: 1 }, { type: "triangle", ratio: 2, level: 0.38 }], filter: { type: "lowpass", from: 420, to: 155, time: 0.22 }, peak: 0.46, attack: 0.006, length: 0.28 },
+    pad: { oscs: [{ type: "triangle", ratio: 1 }, { type: "sawtooth", ratio: 2, level: 0.28 }, { type: "sine", ratio: 3, level: 0.16 }], filter: { type: "lowpass", from: 2100, to: 850, time: 0.11, q: 1.1 }, peak: 0.28, attack: 0.004, length: 0.14 },
+    lead: { oscs: [{ type: "sawtooth", ratio: 1 }, { type: "sawtooth", ratio: 1.004, level: 0.72 }, { type: "triangle", ratio: 0.996, level: 0.7 }], filter: { type: "lowpass", from: 1850, to: 1150, time: 0.25, q: 1.6 }, vibrato: { rate: 5.2, depth: 0.007 }, peak: 0.23, attack: 0.016, hold: 0.17, length: 0.38 },
+    sparkle: { oscs: [{ type: "triangle", ratio: 1 }, { type: "sine", ratio: 2, level: 0.22 }], filter: { type: "lowpass", from: 3200 }, peak: 0.18, attack: 0.003, length: 0.17 },
   },
 };
 
@@ -66,7 +66,7 @@ export const KITS: Record<VibeId, Record<Lane, Patch>> = {
  * Each kit's level, set in the chaos lab so every genre sits near -19.5 dB with 10 people tapping.
  * Turning a kit down as a whole keeps its own balance and stops the volume jumping between genres.
  */
-export const KIT_LEVEL: Record<VibeId, number> = { house: 1.12, cumbia: 0.86, synthwave: 0.86, lofi: 1, ambient: 0.72 };
+export const KIT_LEVEL: Record<VibeId, number> = { house: 1.12, cumbia: 0.92, synthwave: 0.86, lofi: 1, ambient: 0.72 };
 
 const QUIET = 0.001;
 
@@ -140,8 +140,8 @@ type NoiseName = "hat" | "clap" | "guiroLong" | "guiroShort";
 const NOISE: Record<NoiseName, { seconds: number; shape: (t: number) => number; filter: BiquadFilterType; hz: number; q: number }> = {
   hat: { seconds: 0.04, shape: fade, filter: "highpass", hz: 7500, q: 0.7 },
   clap: { seconds: 0.09, shape: fade, filter: "bandpass", hz: 1800, q: 1.2 },
-  guiroLong: { seconds: 0.115, shape: ridges(9), filter: "bandpass", hz: 4800, q: 2.2 },
-  guiroShort: { seconds: 0.048, shape: ridges(4), filter: "bandpass", hz: 5600, q: 2.4 },
+  guiroLong: { seconds: 0.12, shape: ridges(10), filter: "bandpass", hz: 4200, q: 1.9 },
+  guiroShort: { seconds: 0.048, shape: ridges(4), filter: "bandpass", hz: 5400, q: 2.1 },
 };
 
 /** The drum kit. `room` is the reverb send, used for claps and congas. */
@@ -195,9 +195,9 @@ export class Drumkit {
   kick(v: number, time: number, peak: number) { this.drop(135, 42, 0.09, 0.18, peak * v, time); }
   hat(v: number, time: number) { this.noise("hat", 0.07 * v, time); }
   clap(v: number, time: number) { this.noise("clap", 0.09 * v, time, true); }
-  guiro(v: number, time: number, long: boolean) { this.noise(long ? "guiroLong" : "guiroShort", (long ? 0.19 : 0.14) * v, time); }
-  congaHigh(v: number, time: number) { this.drop(310 * 1.45, 310, 0.04, 0.14, 0.14 * v, time, true); }
-  congaLow(v: number, time: number) { this.drop(215 * 1.45, 215, 0.045, 0.16, 0.12 * v, time, true); }
+  guiro(v: number, time: number, long: boolean) { this.noise(long ? "guiroLong" : "guiroShort", (long ? 0.24 : 0.18) * v, time); }
+  congaHigh(v: number, time: number) { this.drop(320 * 1.5, 305, 0.035, 0.12, 0.15 * v, time, true); }
+  congaLow(v: number, time: number) { this.drop(210 * 1.4, 195, 0.045, 0.17, 0.14 * v, time, true); }
   /** Metallic Latin campana (cowbell) using dual detuned square harmonics. */
   cowbell(v: number, time: number) {
     const bp = this.ctx.createBiquadFilter();
