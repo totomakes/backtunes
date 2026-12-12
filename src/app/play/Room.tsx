@@ -102,9 +102,15 @@ export function Room() {
   }, [vibe, cleared, setNote, forget]);
 
   const cast = async (choice: string) => {
+    // When solo playing, switch the local engine on the very next bar immediately with zero cooldown wait!
+    if (choice !== "clear" && (state?.people ?? 1) <= 1) {
+      listen.switchGenreNow(choice);
+      setNote(`Switching to ${vibeOf(choice).name} on the next bar.`);
+    }
     const after = await vote(choice);
     if (!after) return setNote("Your vote did not go through. Try again.");
     if (after.song.vibe !== vibe || after.cleared !== cleared) return;
+    if (choice !== "clear" && after.people <= 1) return;
     const missing = after.need - (after.votes[choice] ?? 0);
     const what = choice === "clear" ? "the canvas clears" : "the music changes";
     setNote(!after.mine.includes(choice) ? "You took your vote back."
