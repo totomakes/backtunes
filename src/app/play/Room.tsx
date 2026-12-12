@@ -116,7 +116,14 @@ export function Room() {
   // melody, claps and beatbox to the sparkle. From there it can be dragged anywhere.
   const roomId = room?.id;
   const { add } = my;
-  const put = useCallback((x: number, y: number, clip?: string) => { if (roomId) { buzz(); void add(roomId, limit, x, y, clip); } }, [add, roomId, limit]);
+  const { preview } = listen;
+  const put = useCallback((x: number, y: number, clip?: string) => {
+    if (roomId) {
+      buzz();
+      if (!clip) preview(x, y);
+      void add(roomId, limit, x, y, clip);
+    }
+  }, [add, roomId, limit, preview]);
   const drawn = useCallback((x: number, y: number) => { if (roomId) { buzz(4); void add(roomId, limit, x, y, undefined, true); } }, [add, roomId, limit]);
   const ahead = useCallback(() => Math.min(0.95, Math.max(0.05, ((beam() ?? Math.random()) + 0.15) % 1)), [beam]);
   const voice = useVoiceNote(roomId, me?.id, (clip, melodic) => put(ahead(), melodic ? 0.34 + Math.random() * 0.16 : 0.14, clip));

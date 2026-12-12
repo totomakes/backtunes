@@ -80,9 +80,9 @@ export const VIBES: Record<VibeId, Vibe> = {
       { name: "E7", bass: [E, B], pad: [Gs, B, D], top: [E, B, D] },
     ],
     drums: {
-      kickPeak: 0.32,
-      // Authentic bombo bounce: 1, & of 2, 3, & of 4.
-      kick: "9.....5.9.....5.",
+      kickPeak: 0.34,
+      // Authentic bombo bounce: strong 1 & 3 with soft syncopated pickup.
+      kick: "9.....4.9.....4.",
       // Driving guacharaca / güiro: unmistakable "SHHH chi-ka SHHH chi-ka".
       guiro: "9.789.789.789.78",
       // Conga slap on 2 & 4.
@@ -90,11 +90,11 @@ export const VIBES: Record<VibeId, Vibe> = {
       // Open tumbadora double-hit ("tum-pa-tum-pa-ta-KA").
       congaLow: "......67......67",
       // Subtle campana (cowbell) pulse.
-      cowbell: "5...5...5...5...",
-      // Iconic Cumbia Bajo Tumbao walking bass arpeggio (Root -> 3rd -> 5th).
-      tumbao: "R...3.5.R...3.5.",
-      // Punchy offbeat piano/organ montuno "chuck" on every upbeat.
-      chuck: "..9...8...9...8.",
+      cowbell: "4...4...4...4...",
+      // Iconic 3-3-2 Tresillo Cumbia Bajo Tumbao (Root on 0, 3rd on 3, 5th on 6 | Root on 8, 3rd on 11, 5th on 14).
+      tumbao: "R..3..5.R..3..5.",
+      // Crisp dry offbeat piano/guitarra "CHAK" on every upbeat.
+      chuck: "..9...9...9...9.",
     },
   },
   synthwave: {

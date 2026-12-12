@@ -199,6 +199,7 @@ export function useListen(song: Song | undefined, songTick: () => number | null,
   const position = useCallback(() => engine.current?.position()?.tick ?? null, []);
   const chord = useCallback(() => engine.current?.chordName ?? null, []);
   const hype = useCallback(() => engine.current?.triggerHype(), []);
+  const preview = useCallback((x: number, y: number) => engine.current?.previewDot(x, y), []);
 
-  return { on, muted, toggleMute, hold, release, position, chord, hype, hits, energy, needsTap: blocked && !on, take, saved, problem, record, finishTake, cancelTake };
+  return { on, muted, toggleMute, hold, release, position, chord, hype, preview, hits, energy, needsTap: blocked && !on, take, saved, problem, record, finishTake, cancelTake };
 }

@@ -348,6 +348,18 @@ export class Engine {
     this.sweep.frequency.exponentialRampToValueAtTime(OPEN, now + 0.55);
   }
 
+  /** Instant tactile audio preview when a player taps to place a dot, so every dot is immediately heard and recognizable. */
+  previewDot(x: number, y: number) {
+    if (!this.playing || this.take) return;
+    const s = seat({ id: "preview", userId: "preview", x, y }, this.steps);
+    const bar = Math.floor(Math.max(0, this.tick - 1) / STEPS_PER_BAR);
+    const chord = this.pitches[this.chordOf(bar)];
+    const hz = midiToHz(chord[s.row]);
+    const kit = KITS[this.vibe.kit];
+    const lane = s.row < 3 ? "bass" : s.row < 6 ? "pad" : s.row < 13 ? "lead" : "sparkle";
+    playNote(this.ctx, this.lanes[lane], kit[lane], hz, 0.72 * KIT_LEVEL[this.vibe.kit], Tone.now() + 0.01, 0.6);
+  }
+
   // Recording -------------------------------------------------------------
 
   /**
@@ -559,17 +571,17 @@ export class Engine {
     if (d.congaLow) this.kit.congaLow(d.congaLow, time);
     if (d.cowbell) this.kit.cowbell(d.cowbell, time);
     if (d.tumbao && d.tumbao !== ".") {
-      // Authentic Cumbia Bajo Tumbao walking bassline (Root -> 3rd -> 5th) — the unmistakable soul of Cumbia!
+      // Authentic 3-3-2 Cumbia Bajo Tumbao (Root -> 3rd -> 5th) routed dry so every phone & laptop hears the walking bassline!
       const chord = this.pitches[this.chordOf(bar)];
       const kit = KITS[this.vibe.kit];
       const bassMidi = d.tumbao === "R" ? chord[0] : d.tumbao === "3" ? chord[3] - 12 : chord[1];
-      playNote(this.ctx, this.lanes.bass, kit.bass, midiToHz(bassMidi), 0.72 * KIT_LEVEL[this.vibe.kit], time);
+      playNote(this.ctx, this.drums, kit.bass, midiToHz(bassMidi), 0.92 * KIT_LEVEL[this.vibe.kit], time, 0.7);
     }
     if (d.chuck) {
-      // Full crisp offbeat montuno triad (rows 3, 4, 5) in warm octave 3–4 — unmistakable cumbia bounce.
+      // Crisp DRY offbeat montuno piano/guitarra triad (routed to dry drums bus so it snaps like a real cumbia chuck!).
       const chord = this.pitches[this.chordOf(bar)];
       const kit = KITS[this.vibe.kit];
-      for (const row of [3, 4, 5]) playNote(this.ctx, this.lanes.pad, kit.pad, midiToHz(chord[row]), 0.42 * d.chuck * KIT_LEVEL[this.vibe.kit], time);
+      for (const row of [3, 4, 5]) playNote(this.ctx, this.drums, kit.pad, midiToHz(chord[row]), 0.48 * d.chuck * KIT_LEVEL[this.vibe.kit], time, 0.65);
     }
   }
 
