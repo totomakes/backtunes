@@ -26,12 +26,14 @@ export interface Drums {
   guiro?: string;
   congaHigh?: string;
   congaLow?: string;
-  /** Cumbia cowbell (campana) accent on the beat. */
+  /** The clave, the two-bar key every salsa part locks to. */
+  clave?: string;
+  /** The bongo bell (campana), on the beat. */
   cowbell?: string;
-  /** Cumbia walking bassline pattern: 'R' = root, '3' = third, '5' = fifth, '.' = rest. */
+  /** The piano montuno: the chord broken into octaves and inner notes, in a fixed syncopated rhythm. Played on the chord, not by the dots. */
+  montuno?: string;
+  /** The tumbao bass under the dots: fifth on "and of two", root on four, held across the bar. Played on the chord, not by the dots. */
   tumbao?: string;
-  /** Short organ chords on the offbeats, the "chuck" of cumbia. Played on the chord, not by the dots. */
-  chuck?: string;
 }
 
 export type VibeId = "house" | "cumbia" | "synthwave" | "lofi" | "ambient";
@@ -42,6 +44,8 @@ export interface Vibe {
   bpm: number;
   /** Five-note scale of the key. Sparkle and melody draw from it. */
   scale: number[];
+  /** The key's seven notes. When set, melody notes get a second voice a third below, accordion style. */
+  key?: number[];
   chords: [Chord, Chord, Chord, Chord];
   drums: Drums;
   /** Which set of instruments plays the dots. */
@@ -70,31 +74,30 @@ export const VIBES: Record<VibeId, Vibe> = {
     drums: STRAIGHT,
   },
   cumbia: {
-    // Classic Cumbia Sonidera / Colombiana: Am -> Dm -> G -> E7 turnaround at 96 BPM (matches private.bpm).
-    // A minor pentatonic for the tunes; E7 brings G sharp as a chord tone for the classic pull home.
-    id: "cumbia", name: "Cumbia", bpm: 96, scale: [A, C, D, E, G], kit: "cumbia", calm: false, swing: 0.08, pump: 0.1,
+    // Tuned toward "BAILE INoLVIDABLE": its key (A minor), its chord colours
+    // (Fmaj7, Dm9, Am), turning on E7 back to the top. The band is a salsa band: a piano montuno, a tumbao
+    // bass held across the bar, clave, bongo bell and conga tumbao, and the melody dots play a brass
+    // section in thirds. One 16-step bar here is two bars of salsa, one turn of the clave.
+    id: "cumbia", name: "Cumbia", bpm: 96, scale: [A, C, D, E, G], key: [A, B, C, D, E, F, G], kit: "cumbia", calm: false, swing: 0, pump: 0,
     chords: [
-      { name: "Am", bass: [A, E], pad: [C, E, A], top: [A, E, C] },
-      { name: "Dm", bass: [D, A], pad: [F, A, D], top: [D, A, F] },
-      { name: "G", bass: [G, D], pad: [B, D, G], top: [G, D, B] },
+      { name: "Fmaj7", bass: [F, C], pad: [A, C, E], top: [F, C, G] },
+      { name: "Dm9", bass: [D, A], pad: [F, A, C], top: [D, A, E] },
+      { name: "Am7", bass: [A, E], pad: [C, E, G], top: [A, E, C] },
       { name: "E7", bass: [E, B], pad: [Gs, B, D], top: [E, B, D] },
     ],
     drums: {
-      kickPeak: 0.34,
-      // Authentic bombo bounce: strong 1 & 3 with soft syncopated pickup.
-      kick: "9.....4.9.....4.",
-      // Driving guacharaca / güiro: unmistakable "SHHH chi-ka SHHH chi-ka".
-      guiro: "9.789.789.789.78",
-      // Conga slap on 2 & 4.
-      congaHigh: "....8.......8...",
-      // Open tumbadora double-hit ("tum-pa-tum-pa-ta-KA").
-      congaLow: "......67......67",
-      // Subtle campana (cowbell) pulse.
-      cowbell: "4...4...4...4...",
-      // Iconic 3-3-2 Tresillo Cumbia Bajo Tumbao (Root on 0, 3rd on 3, 5th on 6 | Root on 8, 3rd on 11, 5th on 14).
-      tumbao: "R..3..5.R..3..5.",
-      // Crisp dry offbeat piano/guitarra "CHAK" on every upbeat.
-      chuck: "..9...9...9...9.",
+      kickPeak: 0.22,
+      // Salsa has no kick drum: just a soft thump on the one to hold the floor.
+      kick: "5...............",
+      // 2-3 son clave: two hits, then three.
+      clave: "..9.9...9..9..9.",
+      // The bongo bell on every beat, the downbeats stronger.
+      cowbell: "7.4.6.4.7.4.6.4.",
+      // Conga tumbao: a slap on two, two open tones on four and its "and".
+      congaHigh: "..7.......7.....",
+      congaLow: "......76......76",
+      montuno: ".7.7.7.78.77.7.7",
+      tumbao: "...7..9....7..9.",
     },
   },
   synthwave: {

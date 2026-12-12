@@ -96,4 +96,57 @@ export function keepApart(notes: [lane: string, midi: number][]): boolean[] {
   });
 }
 
+/**
+ * The key's seven notes as they sound over one chord: a chord tone from outside the key takes the
+ * place of the key note beside it, so over E7 in A minor the G becomes G sharp (harmonic minor, as
+ * cumbia plays its dominant chord).
+ */
+export function chordScale(chord: Chord, key: number[]): number[] {
+  const altered = [...chord.bass, ...chord.pad].filter((t) => !key.includes(t));
+  return key.map((pc) => altered.find((t) => mod12(t - pc) === 1 || mod12(pc - t) === 1) ?? pc);
+}
+
+/** True when two notes, in either order, sit a semitone (or a minor ninth) apart. */
+export const rub = (a: number, b: number) => (a < b ? clashes(a, b) : clashes(b, a));
+
+/**
+ * The accordion's second voice ("terceras"): the key note a third below a melody note, over this
+ * chord, as cumbia accordions and brass play their tunes. Undefined when no third fits without
+ * rubbing against the bass or chords.
+ */
+export function thirdBelow(midi: number, chord: Chord, key: number[], under: number[]): number | undefined {
+  const scale = chordScale(chord, key);
+  for (const gap of [3, 4]) {
+    const h = midi - gap;
+    if (scale.includes(mod12(h)) && !under.some((u) => u !== h && rub(u, h))) return h;
+  }
+  return undefined;
+}
+
+/** Where the piano's offbeat chords sit: middle C to the F above, as cumbia keyboardists play them. */
+const BASE_LOW = 60, BASE_HIGH = 77;
+
+/**
+ * The piano "base" for each chord: the whole chord (triad, or four notes for a seventh), close
+ * together between middle C and F5, each chord in the shape nearest the one before, so the hand
+ * barely moves and the offbeat sounds like one instrument.
+ */
+export function baseVoicings(chords: Chord[]): number[][] {
+  const shapes = (chord: Chord) => {
+    const pcs = [...new Set([chord.bass[0], ...chord.pad])];
+    return pcs.map((_, i) => stack([...pcs.slice(i), ...pcs.slice(0, i)], BASE_LOW))
+      .flatMap((v) => [v, v.map((m) => m + 12)])
+      .filter((v) => v[0] >= BASE_LOW && v[v.length - 1] <= BASE_HIGH);
+  };
+  const out: number[][] = [];
+  let last = [64, 67, 72];
+  const centre = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
+  // Twice round, so the first chord is also voiced to follow the last one.
+  for (let pass = 0; pass < 2; pass++) chords.forEach((c, i) => {
+    const best = shapes(c).sort((a, b) => Math.abs(centre(a) - centre(last)) - Math.abs(centre(b) - centre(last)))[0];
+    out[i] = last = best;
+  });
+  return out;
+}
+
 export const midiToHz = (m: number) => 440 * 2 ** ((m - 69) / 12);

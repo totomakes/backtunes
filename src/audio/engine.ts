@@ -1,5 +1,5 @@
 import * as Tone from "tone";
-import { keepApart, melodyPool, midiToHz, pitchTable } from "./harmony";
+import { baseVoicings, keepApart, melodyPool, midiToHz, pitchTable, rub, thirdBelow } from "./harmony";
 import { planLoop, type Voice } from "./scheduler";
 import { STEPS_PER_BAR, type Dot, type Lane, type Seat } from "./types";
 import { seat } from "./field";
@@ -88,6 +88,8 @@ export class Engine {
   private vibe: Vibe = vibeOf("house");
   private nextVibe: Vibe | null = null;
   private pitches = pitchTable(this.vibe);
+  /** The piano's offbeat chord shapes, one per chord of the genre. */
+  private base = baseVoicings(this.vibe.chords);
   private dots: Dot[] = [];
   private placedAt = new Map<string, number>();
   private plan: Voice[][] = [];
@@ -498,6 +500,7 @@ export class Engine {
 
   private applyVibe() {
     this.pitches = pitchTable(this.vibe);
+    this.base = baseVoicings(this.vibe.chords);
     this.applyTempo();
     this.setSection(Math.floor(this.tick / STEPS_PER_BAR) * STEPS_PER_BAR);
   }
@@ -534,12 +537,14 @@ export class Engine {
 
     this.marks.push({ time, step: this.lapStep, bar, tick });
     const plan = this.planFor(this.lap);
-    this.playCrowd(plan[this.lapStep], this.lapStep, bar, time, sixteenth);
+    const voices = plan[this.lapStep];
+    this.playCrowd(voices, this.lapStep, bar, time, sixteenth);
+    const bassDot = voices.some((v) => v.lane === "bass");
     if (++this.lapStep >= this.steps) {
       this.lapStep = 0;
       this.lap++;
     }
-    this.playGroove(step, bar, time, sixteenth);
+    this.playGroove(step, bar, time, sixteenth, bassDot);
     if (this.marks.length > 256) this.marks.splice(0, 128);
     if (this.hits.length > 512) this.hits.splice(0, 256);
   }
@@ -552,7 +557,7 @@ export class Engine {
   }
 
   /** The base: drums only. */
-  private playGroove(step: number, bar: number, time: number, sixteenth: number) {
+  private playGroove(step: number, bar: number, time: number, sixteenth: number, bassDot = false) {
     // A breakdown drops the kick, but not where a take has nothing else playing.
     const section = this.drumsAlone(bar) ? { ...this.section, kick: true } : this.section;
     const d = drumsAt(this.vibe, section, bar, step, this.seed);
@@ -571,23 +576,27 @@ export class Engine {
     if (d.guiro) this.kit.guiro(d.guiro, time, step % 4 === 0);
     if (d.congaHigh) this.kit.congaHigh(d.congaHigh, time);
     if (d.congaLow) this.kit.congaLow(d.congaLow, time);
+    if (d.clave) this.kit.clave(d.clave, time);
     if (d.cowbell) this.kit.cowbell(d.cowbell, time);
-    // Adaptive Cumbia Bajo Tumbao & Chuck: full groove when Bass/Chords are empty,
-    // automatically ducking aside when players drop their own dots in those zones!
-    const playerBassDots = this.dots.some((dot) => dot.userId !== "starter" && dot.y > 0.78);
+    const kit = KITS[this.vibe.kit];
+    const level = KIT_LEVEL[this.vibe.kit];
+    // Piano and bass are backing: they sit on the drum bus, and the montuno softens when players fill the chords.
     const playerPadDots = this.dots.some((dot) => dot.userId !== "starter" && dot.y > 0.55 && dot.y <= 0.78);
-    if (d.tumbao && d.tumbao !== ".") {
-      const chord = this.pitches[this.chordOf(bar)];
-      const kit = KITS[this.vibe.kit];
-      const bassMidi = d.tumbao === "R" ? chord[0] : d.tumbao === "3" ? chord[3] - 12 : chord[1];
-      const level = (playerBassDots ? 0.26 : 0.72) * KIT_LEVEL[this.vibe.kit];
-      playNote(this.ctx, this.drums, kit.bass, midiToHz(bassMidi), level, time, 0.55);
+    if (d.montuno) {
+      // The montuno breaks the chord up: octaves on the top note, then the notes inside, back and forth.
+      const shape = this.base[this.chordOf(bar)];
+      const top = shape[shape.length - 1];
+      const hit = [...this.vibe.drums.montuno!.slice(0, step)].filter((c) => c !== ".").length;
+      const notes = hit % 2 === 0 ? [top - 12, top] : shape.slice(0, -1);
+      const each = (playerPadDots ? 0.16 : 0.36) * d.montuno * level * Math.sqrt(2 / notes.length);
+      for (const m of notes) playNote(this.ctx, this.drums, kit.pad, midiToHz(m), each, time);
     }
-    if (d.chuck) {
-      const chord = this.pitches[this.chordOf(bar)];
-      const kit = KITS[this.vibe.kit];
-      const level = (playerPadDots ? 0.16 : 0.36) * d.chuck * KIT_LEVEL[this.vibe.kit];
-      for (const row of [3, 4]) playNote(this.ctx, this.drums, kit.pad, midiToHz(chord[row]), level, time, 0.55);
+    if (d.tumbao && !bassDot) {
+      // Fifth on "and of two", root on four, held over the bar line. The last one is already the next
+      // chord's root, as a salsa bassist anticipates the change.
+      const pitches = step >= 12 ? this.pitches[this.chordOf(bar + 1)] : this.pitches[this.chordOf(bar)];
+      const note = step === 3 || step === 11 ? pitches[1] : pitches[0];
+      playNote(this.ctx, this.drums, kit.bass, midiToHz(note), 0.72 * d.tumbao * level, time, 0.55, 1.6);
     }
   }
 
@@ -596,6 +605,8 @@ export class Engine {
     const kit = KITS[this.vibe.kit];
     const chord = this.pitches[this.chordOf(bar)];
     const keep = keepApart(voices.map((v) => [v.lane, chord[v.row]]));
+    // Every melody and sparkle note sounding this step, so an added third never rubs against one.
+    const high = voices.filter((v, i) => keep[i] && (v.lane === "lead" || v.lane === "sparkle")).map((v) => chord[v.row]);
     for (const [i, v] of voices.entries()) {
       if (!keep[i] && !v.clipId) continue;
       // Lock tightly to the 16th-note grid so even 70 random taps groove cleanly instead of flamming.
@@ -611,9 +622,21 @@ export class Engine {
         playNote(this.ctx, this.toReverb, SHIMMER, midiToHz(choir[0]), gain, time);
       } else {
         playNote(this.ctx, this.lanes[v.lane], kit[v.lane], hz, gain * KIT_LEVEL[this.vibe.kit], time, v.brightness);
+        if (this.vibe.key && v.lane === "lead") this.playThird(chord[v.row], chord, bar, high, gain, time, v.brightness);
       }
       this.hits.push({ time, lane: v.lane, dots: v.dots });
     }
+  }
+
+  /**
+   * The accordion's second voice: the melody note again a third lower, softer, as cumbia accordions
+   * and brass sections play their tunes. Skipped when the third would rub against anything sounding.
+   */
+  private playThird(midi: number, chord: number[], bar: number, high: number[], gain: number, time: number, brightness?: number) {
+    const third = thirdBelow(midi, this.vibe.chords[this.chordOf(bar)], this.vibe.key!, chord.slice(0, 6));
+    if (third === undefined || high.some((m) => m !== midi && (Math.abs(m - third) <= 2 || rub(m, third)))) return;
+    high.push(third);
+    playNote(this.ctx, this.lanes.lead, KITS[this.vibe.kit].lead, midiToHz(third), gain * 0.62 * KIT_LEVEL[this.vibe.kit], time, brightness);
   }
 
   /** Steady 4-bar chord progression so random dots always groove predictably into harmony. */

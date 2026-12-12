@@ -54,11 +54,11 @@ export const KITS: Record<VibeId, Record<Lane, Patch>> = {
     sparkle: { oscs: [{ type: "sine", ratio: 1 }], bell: { depth: 0.38, time: 0.5 }, peak: 0.16, attack: 0.01, length: 1.0 },
   },
   cumbia: {
-    // Authentic Cumbia band with warm forgiving timbres: round tumbado bass, warm montuno keys, woody 3-reed accordion, marimba.
-    bass: { oscs: [{ type: "sine", ratio: 1 }, { type: "triangle", ratio: 2, level: 0.65 }], filter: { type: "lowpass", from: 780, to: 240, time: 0.22, q: 1.3 }, peak: 0.46, attack: 0.006, length: 0.28 },
-    pad: { oscs: [{ type: "triangle", ratio: 1 }, { type: "sine", ratio: 2, level: 0.45 }, { type: "sawtooth", ratio: 2, level: 0.16 }], filter: { type: "lowpass", from: 2100, to: 950, time: 0.11, q: 1.1 }, peak: 0.27, attack: 0.004, length: 0.16 },
-    lead: { oscs: [{ type: "sawtooth", ratio: 1 }, { type: "triangle", ratio: 1.004, level: 0.85 }, { type: "triangle", ratio: 0.996, level: 0.85 }], filter: { type: "lowpass", from: 2400, to: 1300, time: 0.26, q: 1.5 }, vibrato: { rate: 5.2, depth: 0.007 }, peak: 0.29, attack: 0.014, hold: 0.17, length: 0.38 },
-    sparkle: { oscs: [{ type: "triangle", ratio: 1 }, { type: "sine", ratio: 2, level: 0.25 }], filter: { type: "lowpass", from: 3400 }, peak: 0.22, attack: 0.003, length: 0.2 },
+    // Salsa band: baby bass, piano, a trumpet section, vibraphone.
+    bass: { oscs: [{ type: "sine", ratio: 1 }, { type: "triangle", ratio: 2, level: 0.35 }], filter: { type: "lowpass", from: 900, to: 260, time: 0.3 }, peak: 0.46, attack: 0.01, length: 0.55 },
+    pad: { oscs: [{ type: "triangle", ratio: 1 }, { type: "sine", ratio: 2, level: 0.4 }, { type: "sine", ratio: 4, level: 0.08 }], filter: { type: "lowpass", from: 3400, to: 1100, time: 0.25 }, peak: 0.27, attack: 0.003, length: 0.42 },
+    lead: { oscs: [{ type: "sawtooth", ratio: 1 }, { type: "sawtooth", ratio: 1.005 }], filter: { type: "lowpass", from: 1100, to: 3000, time: 0.05, q: 1.2 }, vibrato: { rate: 5.2, depth: 0.006 }, peak: 0.23, attack: 0.03, hold: 0.14, length: 0.3 },
+    sparkle: { oscs: [{ type: "sine", ratio: 1 }, { type: "sine", ratio: 4, level: 0.15 }], bell: { depth: 0.2, time: 0.4 }, peak: 0.22, attack: 0.003, length: 0.7 },
   },
 };
 
@@ -197,6 +197,8 @@ export class Drumkit {
   guiro(v: number, time: number, long: boolean) { this.noise(long ? "guiroLong" : "guiroShort", (long ? 0.24 : 0.18) * v, time); }
   congaHigh(v: number, time: number) { this.drop(320 * 1.5, 305, 0.035, 0.12, 0.15 * v, time, true); }
   congaLow(v: number, time: number) { this.drop(210 * 1.4, 195, 0.045, 0.17, 0.14 * v, time, true); }
+  /** Two hardwood sticks: a short, high, hollow knock. */
+  clave(v: number, time: number) { this.drop(2500, 2400, 0.01, 0.06, 0.07 * v, time, true); }
   /** Metallic Latin campana (cowbell) using dual detuned square harmonics. */
   cowbell(v: number, time: number) {
     const bp = this.ctx.createBiquadFilter();

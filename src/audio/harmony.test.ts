@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clashes, keepApart, melodyPool, midiToHz, pitchTable } from "./harmony";
+import { baseVoicings, chordScale, clashes, keepApart, melodyPool, midiToHz, pitchTable, rub, thirdBelow } from "./harmony";
 import { ROWS, laneOf } from "./types";
 import { VIBE_LIST } from "./vibes";
 
@@ -54,5 +54,42 @@ describe("notes that sound together", () => {
   });
   it("melody notes a tone apart do not play on the same step", () => {
     expect(keepApart([["lead", 72], ["lead", 74], ["lead", 76], ["pad", 73]])).toEqual([true, false, true, true]);
+  });
+});
+
+describe("cumbia", () => {
+  const cumbia = VIBE_LIST.find((v) => v.id === "cumbia")!;
+  const table = pitchTable(cumbia);
+
+  it("plays the dominant with its own G sharp", () => {
+    expect(chordScale(cumbia.chords[3], cumbia.key!)).toContain(8);
+    expect(chordScale(cumbia.chords[3], cumbia.key!)).not.toContain(7);
+  });
+
+  it("gives melody notes a third below that never rubs against the chord", () => {
+    let found = 0;
+    cumbia.chords.forEach((chord, b) => {
+      const under = table[b].slice(0, 6);
+      for (const midi of table[b].slice(6, 13)) {
+        const third = thirdBelow(midi, chord, cumbia.key!, under);
+        if (third === undefined) continue;
+        found++;
+        expect([3, 4]).toContain(midi - third);
+        for (const u of under) expect(rub(u, third), `${chord.name}: ${third} by ${u}`).toBe(false);
+      }
+    });
+    expect(found).toBeGreaterThan(8);
+  });
+
+  it("voices the piano's offbeat chords whole, between middle C and F5, moving little", () => {
+    const base = baseVoicings(cumbia.chords);
+    base.forEach((v, i) => {
+      expect(v.length).toBeGreaterThanOrEqual(3);
+      expect(Math.min(...v)).toBeGreaterThanOrEqual(60);
+      expect(Math.max(...v)).toBeLessThanOrEqual(77);
+      const prev = base[(i + 3) % 4];
+      const mid = (x: number[]) => x.reduce((a, b) => a + b, 0) / x.length;
+      expect(Math.abs(mid(v) - mid(prev))).toBeLessThanOrEqual(4);
+    });
   });
 });

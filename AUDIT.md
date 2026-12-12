@@ -79,7 +79,7 @@ Then 3, 4 and 6, which make the music richer. Then 5, 7 and 8, the fun layer, wh
 Everything above except short missions, plus the Cumbia rework and a bigger phone tiger.
 
 - **Instant dots.** Taps, drags and removals go out over Realtime at once; the database stays the source of truth.
-- **Cumbia.** Rebuilt around A minor (Am, Dm, E7, Am add9), with the guacharaca, the llamador on the offbeats, a bass on 1 and 3, and a piano "chuck" on every offbeat.
+- **Cumbia.** Now leans toward "BAILE INoLVIDABLE": A minor on Fmaj7, Dm9, Am7 and E7, played by a salsa band. A piano montuno on the 2-3 clave, a tumbao bass held across the bar that steps aside when someone plays a bass dot, clave, bongo bell and conga tumbao, and melody dots that play a brass section with a second voice a third below.
 - **A sound for each genre.** House, Synthwave, Lo-Fi and Ambient each have their own instruments, and breakdowns change chords. Levels sit within about 1 dB of each other at 10 people (they were 4 dB apart).
 - **Longer melodies.** Seven notes per chord instead of four.
 - **Reactions.** Five emojis anyone can send. (A drop countdown was tried and taken out.)
