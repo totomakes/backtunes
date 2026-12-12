@@ -58,7 +58,7 @@ export function useListen(song: Song | undefined, songTick: () => number | null,
     const { Tone, Engine } = sound.current;
     if (!engine.current) {
       const nav = navigator as Navigator & { audioSession?: { type: string } };
-      if (nav.audioSession) nav.audioSession.type = "playback";
+      if (nav.audioSession) nav.audioSession.type = "play-and-record";
       Tone.setContext(new Tone.Context({ latencyHint: "balanced", lookAhead: 0.15 }));
       const e = new Engine();
       engine.current = e;
@@ -197,6 +197,8 @@ export function useListen(song: Song | undefined, songTick: () => number | null,
   }, []);
   /** Where the song is on this device, as heard, or null while it is silent. */
   const position = useCallback(() => engine.current?.position()?.tick ?? null, []);
+  const chord = useCallback(() => engine.current?.chordName ?? null, []);
+  const hype = useCallback(() => engine.current?.triggerHype(), []);
 
-  return { on, muted, toggleMute, hold, release, position, hits, energy, needsTap: blocked && !on, take, saved, problem, record, finishTake, cancelTake };
+  return { on, muted, toggleMute, hold, release, position, chord, hype, hits, energy, needsTap: blocked && !on, take, saved, problem, record, finishTake, cancelTake };
 }

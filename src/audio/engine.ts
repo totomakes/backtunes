@@ -333,6 +333,21 @@ export class Engine {
     return Tone.getTransport().bpm.value;
   }
 
+  /** Currently sounding chord name (e.g. "Am", "E7", "Dm9") for the live HUD pill. */
+  get chordName(): string {
+    const bar = Math.floor(Math.max(0, this.tick - 1) / STEPS_PER_BAR);
+    return this.vibe.chords[this.chordOf(bar)].name;
+  }
+
+  /** Subtle musical filter lift when someone drops a crowd reaction. */
+  triggerHype() {
+    if (!this.playing || this.take) return;
+    const now = Tone.now();
+    this.sweep.frequency.cancelScheduledValues(now);
+    this.sweep.frequency.setValueAtTime(1400, now);
+    this.sweep.frequency.exponentialRampToValueAtTime(OPEN, now + 0.55);
+  }
+
   // Recording -------------------------------------------------------------
 
   /**

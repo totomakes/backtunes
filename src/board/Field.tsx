@@ -40,6 +40,8 @@ export interface FieldProps {
   dots: Dot[];
   /** This person's own dots, drawn with a ring. */
   mine?: Dot[];
+  /** Active genre id for subtle visual atmosphere tint. */
+  vibe?: string;
   /** 0-1 position of the beam, left to right, or null when stopped. Called every frame. */
   beam?: () => number | null;
   /** Notes that just sounded. Without it, dots bloom as the beam passes. */
@@ -67,8 +69,17 @@ export interface FieldProps {
  * is pitch. It fills its box at any size, and dots are sized from the shorter side so they stay
  * round and in proportion.
  */
+const VIBE_BEAM: Record<string, string> = {
+  house: "120,235,255",
+  cumbia: "255,178,76",
+  synthwave: "242,120,255",
+  lofi: "255,210,130",
+  ambient: "110,240,195",
+};
+
 export function Field(props: FieldProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const hover = useRef<{ x: number; y: number } | null>(null);
   const latest = useRef(props);
   useEffect(() => { latest.current = props; });
 
@@ -159,14 +170,15 @@ export function Field(props: FieldProps) {
         floor = topEdge;
       }
 
-      // The beam: a soft trail of light moving right, wrapping around.
+      // The beam: a soft trail of light moving right, tinted subtly to the active genre.
       const phase = p.beam?.() ?? null;
+      const beamRgb = VIBE_BEAM[p.vibe ?? ""] ?? CREAM;
       if (phase !== null) {
         const trail = w * 0.16;
         for (const head of [phase * w, phase * w + w]) {
           const light = g.createLinearGradient(head - trail, 0, head, 0);
-          light.addColorStop(0, `rgba(${CREAM},0)`);
-          light.addColorStop(1, `rgba(${CREAM},0.17)`);
+          light.addColorStop(0, `rgba(${beamRgb},0)`);
+          light.addColorStop(1, `rgba(${beamRgb},0.2)`);
           g.fillStyle = light;
           g.fillRect(head - trail, 0, trail, h);
         }
@@ -226,11 +238,18 @@ export function Field(props: FieldProps) {
         g.arc(x, y, size, 0, TURN);
         g.fill();
         if (d.clipId) {
-          // Voice notes have an open centre.
+          // Voice notes have an open centre + concentric audio-reactive waveform halo when sounding.
           g.fillStyle = "#0e1513";
           g.beginPath();
           g.arc(x, y, size * 0.45, 0, TURN);
           g.fill();
+          if (heat > 0 && !still) {
+            g.strokeStyle = `rgba(${color},${0.7 * heat})`;
+            g.lineWidth = 1.8;
+            g.beginPath();
+            g.arc(x, y, size * (1.4 + (1 - heat) * 2.2), 0, TURN);
+            g.stroke();
+          }
         }
         if (own) {
           g.strokeStyle = `rgb(${CREAM})`;
@@ -326,6 +345,36 @@ export function Field(props: FieldProps) {
         }
       }
       for (const n of glide.keys()) if (!seen.has(n)) glide.delete(n);
+      // Local hover ghost preview: shows exact beat step & register zone before tapping.
+      if (hover.current) {
+        const hx = hover.current.x * w;
+        const hy = hover.current.y * h;
+        const hCol = colorAt(1 - hover.current.y);
+        const stepNum = Math.min(16, Math.floor(hover.current.x * 16) + 1);
+        let rem = 1 - hover.current.y;
+        let zoneLabel = LANES[LANES.length - 1].label;
+        for (const ln of LANES) {
+          if (rem < ln.height) { zoneLabel = ln.label; break; }
+          rem -= ln.height;
+        }
+        g.globalAlpha = 0.72;
+        g.strokeStyle = `rgba(${hCol},0.85)`;
+        g.lineWidth = 1.5;
+        g.beginPath();
+        g.arc(hx, hy, base * 1.35, 0, TURN);
+        g.stroke();
+        const tag = `${zoneLabel} · ${stepNum}/16`;
+        g.font = `600 11px ${getComputedStyle(el).fontFamily}`;
+        const tw = g.measureText(tag).width + 12;
+        const tx = Math.min(w - tw - 8, hx + 12);
+        const ty = Math.max(24, hy - 14);
+        g.fillStyle = "rgba(14,21,19,0.82)";
+        g.beginPath();
+        g.roundRect(tx, ty - 10, tw, 20, 10);
+        g.fill();
+        g.fillStyle = `rgb(${hCol})`;
+        g.fillText(tag, tx + 6, ty);
+      }
       g.globalAlpha = 1;
       if (everyone.length) first = false;
       if (born.size > 4000) born.clear();
@@ -376,7 +425,9 @@ export function Field(props: FieldProps) {
   };
   const slide = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!e.isPrimary) return;
-    props.onCursor?.(at(e).x, at(e).y);
+    const pos = at(e);
+    if (e.pointerType === "mouse") hover.current = { x: pos.x, y: pos.y };
+    props.onCursor?.(pos.x, pos.y);
     const d = drag.current;
     if (d && !d.dot && props.onDraw) {
       if (d.touch && !d.trail) {
@@ -428,6 +479,7 @@ export function Field(props: FieldProps) {
     <canvas ref={canvas} role="img" aria-label={props.label}
       onPointerDown={live ? down : undefined} onPointerMove={live ? slide : undefined}
       onPointerUp={live ? up : undefined} onPointerCancel={live ? up : undefined}
+      onPointerLeave={() => { hover.current = null; }}
       className={`block select-none ${live ? "cursor-pointer touch-none" : ""} ${props.className ?? ""}`} />
   );
 }

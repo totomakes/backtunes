@@ -130,6 +130,37 @@ export function Room() {
   const narrow = useSyncExternalStore(watchWidth, isNarrow, () => false);
   const [more, setMore] = useState(false);
   const [showConsole, setShowConsole] = useState(false);
+  const [liveChord, setLiveChord] = useState<string>("");
+  // Poll active chord name gently (~4x/sec) for the live Now Playing pill
+  useEffect(() => {
+    if (!listen.on) return;
+    const id = setInterval(() => {
+      const c = listen.chord();
+      if (c) setLiveChord((prev) => (prev === c ? prev : c));
+    }, 250);
+    return () => clearInterval(id);
+  }, [listen]);
+
+  // Trigger subtle musical filter lift when anyone sends a crowd reaction
+  const hype = listen.hype;
+  const reactWithHype = useCallback((emoji: string) => {
+    hype();
+    react(emoji);
+  }, [hype, react]);
+
+  // 1-tap Seed Groove: drops a 5-dot musical starter pattern across Bass + Chords + Melody
+  const seedGroove = useCallback(() => {
+    if (!roomId) return;
+    const pattern: [number, number][] = [
+      [0.03, 0.9],   // Bass root on 1
+      [0.53, 0.85],  // Bass fifth on 3
+      [0.28, 0.66],  // Chord stab on 2
+      [0.78, 0.62],  // Chord stab on 4
+      [0.4, 0.38],   // Melodic hook
+    ];
+    for (const [px, py] of pattern) put(px, py);
+    setNote("Seeded a 5-dot starter groove across Bass, Chords, and Melody.");
+  }, [roomId, put, setNote]);
   // The ` key opens and closes the console, except while typing.
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -224,9 +255,17 @@ export function Room() {
           const box = e.currentTarget.getBoundingClientRect();
           if (e.dataTransfer.files.length) void samples.addFiles([...e.dataTransfer.files], { x: (e.clientX - box.left) / box.width, y: (e.clientY - box.top) / box.height });
         }}>
-        <Field className="absolute inset-0 size-full" dots={shown} mine={mine} leaving={leaving} beam={beam} hits={listen.on ? listen.hits : undefined} energy={listen.energy}
+        <Field className="absolute inset-0 size-full" dots={shown} mine={mine} vibe={vibe} leaving={leaving} beam={beam} hits={listen.on ? listen.hits : undefined} energy={listen.energy}
           cursors={readCursors} onCursor={point} onTap={put} onDraw={drawn} onTapDot={my.remove} onMove={my.move}
           label={`Open field with ${placed} dots. You have ${mine.length} of ${limit}. Tap anywhere to add one, or ${touch ? "hold, then drag" : "drag"} to draw a line of them.`} />
+        {listen.on && vibe && (
+          <div className="pointer-events-none absolute top-3 left-3 z-10 flex items-center gap-2 rounded-full border border-line/80 bg-ink/75 px-3 py-1 text-xs font-semibold backdrop-blur-sm">
+            <span className="size-2 rounded-full bg-sparkle animate-pulse" />
+            <span>{vibeOf(vibe).name}</span>
+            {liveChord && <span className="text-sparkle tabular-nums">· {liveChord}</span>}
+            <span className="text-muted tabular-nums">{vibeOf(vibe).bpm} BPM</span>
+          </div>
+        )}
         {!listen.needsTap && <Guide dots={mine.length} touch={touch} />}
         <ReactionLayer onReaction={onReaction} />
         {dropping && <p className="pointer-events-none absolute inset-3 grid place-items-center rounded-3xl border-2 border-dashed border-cream bg-ink/70 text-xl font-bold">Drop your sound here</p>}
@@ -261,7 +300,7 @@ export function Room() {
             <p className="mt-1">{count(state.people, "person", "people")}, {count(placed, "dot", "dots")}</p>
           </div>
           <div className="flex flex-wrap gap-1" role="group" aria-label="Send a reaction">
-            {REACTIONS.map((e) => <button key={e} className="btn size-11 px-0 text-xl" aria-label={`Send ${e}`} onClick={() => react(e)}>{e}</button>)}
+            {REACTIONS.map((e) => <button key={e} className="btn size-11 px-0 text-xl" aria-label={`Send ${e}`} onClick={() => reactWithHype(e)}>{e}</button>)}
           </div>
           <Takes saved={listen.saved} />
         </div>
@@ -293,7 +332,8 @@ export function Room() {
             ) : (
               <>
                 {voiceButton}
-                <ReactButton onReact={react} className="md:hidden" />
+                {mine.length === 0 && <button className="btn whitespace-nowrap" onClick={seedGroove}>Seed groove</button>}
+                <ReactButton onReact={reactWithHype} className="md:hidden" />
                 <div className="hidden md:contents">{fileButton}{takeButtons}{clearMine}{clearButton}</div>
                 <button className="btn flex-col gap-0 leading-tight md:hidden" aria-expanded={more} onClick={() => setMore(!more)}>
                   More<Tally votes={state.votes.clear ?? 0} need={state.need}> clear</Tally>
