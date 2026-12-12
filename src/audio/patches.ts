@@ -28,9 +28,9 @@ export const KITS: Record<VibeId, Record<Lane, Patch>> = {
   // Acid bass (with strong 2nd/3rd harmonics so laptops & phones hear every bassline), piano stab, warm saw lead, glassy bells.
   house: {
     bass: { oscs: [{ type: "sawtooth", ratio: 1 }, { type: "triangle", ratio: 2, level: 0.65 }], filter: { type: "lowpass", from: 980, to: 320, time: 0.26, q: 2.2 }, peak: 0.48, attack: 0.008, length: 0.38 },
-    pad: { oscs: [{ type: "triangle", ratio: 1 }, { type: "sine", ratio: 2, level: 0.5 }, { type: "sine", ratio: 3, level: 0.2 }], filter: { type: "lowpass", from: 3000, to: 900, time: 0.3 }, peak: 0.32, attack: 0.004, length: 0.55 },
-    lead: { oscs: [{ type: "sawtooth", ratio: 1 }, { type: "triangle", ratio: 1.005, level: 0.85 }], filter: { type: "lowpass", from: 2400, to: 720, time: 0.24, q: 1.8 }, peak: 0.3, attack: 0.006, length: 0.36 },
-    sparkle: { oscs: [{ type: "sine", ratio: 1 }], bell: { depth: 0.5, time: 0.16 }, peak: 0.24, attack: 0.004, length: 0.34 },
+    pad: { oscs: [{ type: "triangle", ratio: 1 }, { type: "sine", ratio: 2, level: 0.55 }, { type: "sine", ratio: 3, level: 0.25 }], filter: { type: "lowpass", from: 4200, to: 1600, time: 0.3 }, peak: 0.34, attack: 0.004, length: 0.55 },
+    lead: { oscs: [{ type: "sawtooth", ratio: 1 }, { type: "triangle", ratio: 1.005, level: 0.9 }], filter: { type: "lowpass", from: 3800, to: 1400, time: 0.24, q: 1.4 }, peak: 0.34, attack: 0.005, length: 0.38 },
+    sparkle: { oscs: [{ type: "sine", ratio: 1 }], bell: { depth: 0.55, time: 0.16 }, peak: 0.28, attack: 0.004, length: 0.36 },
   },
   // Driving filtered bass, wide detuned pads, a square lead with vibrato, a quick arpeggio pluck.
   synthwave: {
@@ -57,8 +57,8 @@ export const KITS: Record<VibeId, Record<Lane, Patch>> = {
     // Authentic Cumbia band: punchy audible electric tumbado bass (strong 2nd/3rd harmonics), dry crisp offbeat piano/guitarra, woody 3-reed Hohner accordion, bright marimba.
     bass: { oscs: [{ type: "sine", ratio: 1 }, { type: "triangle", ratio: 2, level: 0.85 }, { type: "sawtooth", ratio: 2, level: 0.25 }], filter: { type: "lowpass", from: 920, to: 320, time: 0.22, q: 1.4 }, peak: 0.56, attack: 0.005, length: 0.28 },
     pad: { oscs: [{ type: "triangle", ratio: 1 }, { type: "sawtooth", ratio: 2, level: 0.4 }, { type: "square", ratio: 1, level: 0.22 }], filter: { type: "lowpass", from: 2600, to: 1100, time: 0.09, q: 1.2 }, peak: 0.34, attack: 0.003, length: 0.12 },
-    lead: { oscs: [{ type: "sawtooth", ratio: 1 }, { type: "sawtooth", ratio: 1.004, level: 0.75 }, { type: "triangle", ratio: 0.996, level: 0.75 }], filter: { type: "lowpass", from: 2200, to: 1350, time: 0.26, q: 1.8 }, vibrato: { rate: 5.4, depth: 0.008 }, peak: 0.34, attack: 0.014, hold: 0.18, length: 0.38 },
-    sparkle: { oscs: [{ type: "triangle", ratio: 1 }, { type: "sine", ratio: 2, level: 0.3 }], filter: { type: "lowpass", from: 3600 }, peak: 0.28, attack: 0.003, length: 0.18 },
+    lead: { oscs: [{ type: "sawtooth", ratio: 1 }, { type: "sawtooth", ratio: 1.004, level: 0.8 }, { type: "triangle", ratio: 0.996, level: 0.8 }], filter: { type: "lowpass", from: 3400, to: 1900, time: 0.26, q: 1.5 }, vibrato: { rate: 5.4, depth: 0.008 }, peak: 0.38, attack: 0.012, hold: 0.18, length: 0.4 },
+    sparkle: { oscs: [{ type: "triangle", ratio: 1 }, { type: "sine", ratio: 2, level: 0.35 }], filter: { type: "lowpass", from: 4800 }, peak: 0.32, attack: 0.003, length: 0.2 },
   },
 };
 

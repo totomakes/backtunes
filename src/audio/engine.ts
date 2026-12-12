@@ -112,8 +112,10 @@ export class Engine {
   private limit = new Tone.Limiter(-1);
   readonly meter = new Tone.Analyser("fft", 128);
 
-  private drums = new Tone.Gain(1);
-  private crowd = new Tone.Gain(1);
+  /** Backing groove sits cleanly underneath (-4.5 dB) so players' dots are always the star of the mix. */
+  private drums = new Tone.Gain(0.58);
+  /** Crowd dots sit bright and upfront (+3.2 dB) for instant gratification on every tap. */
+  private crowd = new Tone.Gain(1.45);
   private duck = new Tone.Gain(1);
   private toReverb = new Tone.Gain(0.34);
   private toDelay = new Tone.Gain(0.25);
@@ -397,8 +399,8 @@ export class Engine {
   }
 
   private openUp(time: number) {
-    this.crowd.gain.cancelScheduledValues(time).rampTo(1, 0.1, time);
-    this.drums.gain.cancelScheduledValues(time).rampTo(1, 0.05, time);
+    this.crowd.gain.cancelScheduledValues(time).rampTo(1.45, 0.1, time);
+    this.drums.gain.cancelScheduledValues(time).rampTo(0.58, 0.05, time);
     this.sweep.frequency.cancelScheduledValues(time).rampTo(OPEN, 0.2, time);
   }
 
@@ -436,7 +438,7 @@ export class Engine {
         this.sweep.frequency.setValueAtTime(INTRO_HZ, time);
         this.sweep.frequency.exponentialRampToValueAtTime(OPEN, time + four);
       } else if (into === INTRO_BARS) {
-        this.crowd.gain.rampTo(1, 0.02, time);
+        this.crowd.gain.rampTo(1.45, 0.02, time);
       } else if (into === closing) {
         // Closing: the crowd has stopped, and the filter closes over the drums for two bars.
         this.sweep.frequency.setValueAtTime(OPEN, time);
@@ -571,17 +573,17 @@ export class Engine {
     if (d.congaLow) this.kit.congaLow(d.congaLow, time);
     if (d.cowbell) this.kit.cowbell(d.cowbell, time);
     if (d.tumbao && d.tumbao !== ".") {
-      // Authentic 3-3-2 Cumbia Bajo Tumbao (Root -> 3rd -> 5th) routed dry so every phone & laptop hears the walking bassline!
+      // Supportive 3-3-2 Cumbia Bajo Tumbao underneath the players' dots (never overpowering them).
       const chord = this.pitches[this.chordOf(bar)];
       const kit = KITS[this.vibe.kit];
       const bassMidi = d.tumbao === "R" ? chord[0] : d.tumbao === "3" ? chord[3] - 12 : chord[1];
-      playNote(this.ctx, this.drums, kit.bass, midiToHz(bassMidi), 0.92 * KIT_LEVEL[this.vibe.kit], time, 0.7);
+      playNote(this.ctx, this.drums, kit.bass, midiToHz(bassMidi), 0.56 * KIT_LEVEL[this.vibe.kit], time, 0.55);
     }
     if (d.chuck) {
-      // Crisp DRY offbeat montuno piano/guitarra triad (routed to dry drums bus so it snaps like a real cumbia chuck!).
+      // Crisp, light offbeat montuno chuck that leaves wide room for players' dots to shine.
       const chord = this.pitches[this.chordOf(bar)];
       const kit = KITS[this.vibe.kit];
-      for (const row of [3, 4, 5]) playNote(this.ctx, this.drums, kit.pad, midiToHz(chord[row]), 0.48 * d.chuck * KIT_LEVEL[this.vibe.kit], time, 0.65);
+      for (const row of [3, 4, 5]) playNote(this.ctx, this.drums, kit.pad, midiToHz(chord[row]), 0.28 * d.chuck * KIT_LEVEL[this.vibe.kit], time, 0.55);
     }
   }
 
