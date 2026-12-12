@@ -166,8 +166,8 @@ export class Engine {
    */
   async start(follow?: Score) {
     const nav = navigator as Navigator & { audioSession?: { type: string } };
-    // Plays even when an iPhone's silent switch is on.
-    if (nav.audioSession) nav.audioSession.type = "playback";
+    // 'play-and-record' allows BOTH simultaneous mic recording and playback even if Silent Mode is ON.
+    if (nav.audioSession) nav.audioSession.type = "play-and-record";
     const asked = performance.now();
     await Tone.start();
     this.openUp(Tone.now());
@@ -542,11 +542,12 @@ export class Engine {
     if (d.guiro) this.kit.guiro(d.guiro, time, step % 4 === 0);
     if (d.congaHigh) this.kit.congaHigh(d.congaHigh, time);
     if (d.congaLow) this.kit.congaLow(d.congaLow, time);
+    if (d.cowbell) this.kit.cowbell(d.cowbell, time);
     if (d.chuck) {
-      // The chord's three pad notes, short and soft, under whatever the crowd plays.
+      // Full crisp offbeat montuno triad (rows 3, 4, 5) — unmistakable cumbia bounce.
       const chord = this.pitches[this.chordOf(bar)];
       const kit = KITS[this.vibe.kit];
-      for (const row of [4, 5]) playNote(this.ctx, this.lanes.pad, kit.pad, midiToHz(chord[row]), 0.26 * d.chuck * KIT_LEVEL[this.vibe.kit], time);
+      for (const row of [3, 4, 5]) playNote(this.ctx, this.lanes.pad, kit.pad, midiToHz(chord[row]), 0.34 * d.chuck * KIT_LEVEL[this.vibe.kit], time);
     }
   }
 
@@ -557,8 +558,8 @@ export class Engine {
     const keep = keepApart(voices.map((v) => [v.lane, chord[v.row]]));
     for (const [i, v] of voices.entries()) {
       if (!keep[i] && !v.clipId) continue;
-      // Keep up to a quarter step of how people really tapped. Loose, never late. Bass stays tight.
-      const time = beat + (v.lane === "bass" ? 0 : v.lean * 0.25 * sixteenth);
+      // Lock tightly to the 16th-note grid so even 70 random taps groove cleanly instead of flamming.
+      const time = beat;
       const hz = midiToHz(this.pitches[this.chordOf(bar)][v.row]);
       // Lean on the beat a little: a flat strength is what makes sequencers sound like machines.
       const gain = v.gain * (step % 4 === 0 ? 1 : step % 2 === 0 ? 0.9 : 0.8);
@@ -583,10 +584,11 @@ export class Engine {
     return (this.section.name === "breakdown" ? BREAKDOWN_CHORDS : [0, 1, 2, 3])[bar % 4];
   }
 
-  /** The note a clip plays in this bar, followed by its two harmony notes. */
+  /** The note a clip plays in this bar, followed by one clean harmony note (avoids 3-voice PSOLA mud). */
   private choirFor(clip: Clip, up: number, bar: number): number[] {
     const midi = this.noteFor(clip, up, bar);
-    return [midi, ...harmonyFor(melodyPool(this.vibe.chords[this.chordOf(bar)], this.vibe.scale), midi)];
+    const harmonies = harmonyFor(melodyPool(this.vibe.chords[this.chordOf(bar)], this.vibe.scale), midi);
+    return harmonies.length ? [midi, harmonies[0]] : [midi];
   }
 
   private playClip(clip: Clip, choir: number[], up: number, gain: number, time: number) {
@@ -599,8 +601,8 @@ export class Engine {
       const buffer = this.sungOn(clip, midi);
       const length = Math.min(buffer.duration, clip.sample ? MAX_SAMPLE_SECONDS : CLIP_SECONDS);
       seconds = Math.max(seconds, length);
-      // The harmonies sit behind the lead voice and a hair late, as real singers would.
-      const amp = new Tone.Gain({ context: this.ctx, gain: gain * [0.6, 0.27, 0.2][i] }).connect(this.sung);
+      // Crisp lead auto-tuned voice + subtle harmony layer (cleaner than a heavy 3-voice stack).
+      const amp = new Tone.Gain({ context: this.ctx, gain: gain * [0.72, 0.24][i] }).connect(this.sung);
       const source = new Tone.ToneBufferSource({ context: this.ctx, url: buffer, fadeIn: 0.005, fadeOut: 0.08 }).connect(amp);
       source.onended = () => { source.dispose(); amp.dispose(); };
       source.start(time + i * 0.014, 0, length);

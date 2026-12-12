@@ -54,11 +54,11 @@ export const KITS: Record<VibeId, Record<Lane, Patch>> = {
     sparkle: { oscs: [{ type: "sine", ratio: 1 }], bell: { depth: 0.4, time: 0.5 }, peak: 0.12, attack: 0.01, length: 1.0 },
   },
   cumbia: {
-    // Tumbado bass, organ montuno, sonidera accordion, marimba.
-    bass: { oscs: [{ type: "triangle", ratio: 2 }, { type: "sine", ratio: 1 }], filter: { type: "lowpass", from: 620, to: 190, time: 0.22 }, peak: 0.36, attack: 0.008, length: 0.32 },
-    pad: { oscs: [{ type: "square", ratio: 1 }, { type: "triangle", ratio: 2 }], filter: { type: "bandpass", from: 1350, q: 1.4 }, peak: 0.22, attack: 0.008, length: 0.21 },
-    lead: { oscs: [{ type: "sawtooth", ratio: 1 }, { type: "square", ratio: 1.006 }], filter: { type: "lowpass", from: 2800, to: 1450, time: 0.28, q: 2 }, vibrato: { rate: 5.6, depth: 0.011 }, peak: 0.2, attack: 0.015, hold: 0.16, length: 0.36 },
-    sparkle: { oscs: [{ type: "triangle", ratio: 1 }], peak: 0.22, attack: 0.004, length: 0.16 },
+    // Punchy tumbado electric bass, crisp offbeat Farfisa/piano montuno, 3-reed musette accordion, marimba.
+    bass: { oscs: [{ type: "sine", ratio: 1 }, { type: "triangle", ratio: 2, level: 0.45 }], filter: { type: "lowpass", from: 560, to: 170, time: 0.2 }, peak: 0.42, attack: 0.006, length: 0.28 },
+    pad: { oscs: [{ type: "square", ratio: 1, level: 0.55 }, { type: "triangle", ratio: 2, level: 0.7 }, { type: "sine", ratio: 3, level: 0.25 }], filter: { type: "bandpass", from: 1550, q: 1.2 }, peak: 0.26, attack: 0.005, length: 0.14 },
+    lead: { oscs: [{ type: "sawtooth", ratio: 1 }, { type: "sawtooth", ratio: 1.005, level: 0.75 }, { type: "triangle", ratio: 0.995, level: 0.65 }], filter: { type: "lowpass", from: 2400, to: 1450, time: 0.26, q: 2.2 }, vibrato: { rate: 5.4, depth: 0.009 }, peak: 0.22, attack: 0.014, hold: 0.16, length: 0.36 },
+    sparkle: { oscs: [{ type: "triangle", ratio: 1 }, { type: "sine", ratio: 2, level: 0.25 }], filter: { type: "lowpass", from: 4200 }, peak: 0.18, attack: 0.003, length: 0.15 },
   },
 };
 
@@ -66,7 +66,7 @@ export const KITS: Record<VibeId, Record<Lane, Patch>> = {
  * Each kit's level, set in the chaos lab so every genre sits near -19.5 dB with 10 people tapping.
  * Turning a kit down as a whole keeps its own balance and stops the volume jumping between genres.
  */
-export const KIT_LEVEL: Record<VibeId, number> = { house: 1.12, cumbia: 0.66, synthwave: 0.86, lofi: 1, ambient: 0.72 };
+export const KIT_LEVEL: Record<VibeId, number> = { house: 1.12, cumbia: 0.86, synthwave: 0.86, lofi: 1, ambient: 0.72 };
 
 const QUIET = 0.001;
 
@@ -140,8 +140,8 @@ type NoiseName = "hat" | "clap" | "guiroLong" | "guiroShort";
 const NOISE: Record<NoiseName, { seconds: number; shape: (t: number) => number; filter: BiquadFilterType; hz: number; q: number }> = {
   hat: { seconds: 0.04, shape: fade, filter: "highpass", hz: 7500, q: 0.7 },
   clap: { seconds: 0.09, shape: fade, filter: "bandpass", hz: 1800, q: 1.2 },
-  guiroLong: { seconds: 0.11, shape: ridges(8), filter: "bandpass", hz: 3800, q: 2.5 },
-  guiroShort: { seconds: 0.048, shape: ridges(4), filter: "bandpass", hz: 4600, q: 2.5 },
+  guiroLong: { seconds: 0.115, shape: ridges(9), filter: "bandpass", hz: 4800, q: 2.2 },
+  guiroShort: { seconds: 0.048, shape: ridges(4), filter: "bandpass", hz: 5600, q: 2.4 },
 };
 
 /** The drum kit. `room` is the reverb send, used for claps and congas. */
@@ -195,7 +195,32 @@ export class Drumkit {
   kick(v: number, time: number, peak: number) { this.drop(135, 42, 0.09, 0.18, peak * v, time); }
   hat(v: number, time: number) { this.noise("hat", 0.07 * v, time); }
   clap(v: number, time: number) { this.noise("clap", 0.09 * v, time, true); }
-  guiro(v: number, time: number, long: boolean) { this.noise(long ? "guiroLong" : "guiroShort", (long ? 0.11 : 0.085) * v, time); }
-  congaHigh(v: number, time: number) { this.drop(290 * 1.45, 290, 0.045, 0.15, 0.12 * v, time, true); }
-  congaLow(v: number, time: number) { this.drop(215 * 1.45, 215, 0.045, 0.15, 0.09 * v, time, true); }
+  guiro(v: number, time: number, long: boolean) { this.noise(long ? "guiroLong" : "guiroShort", (long ? 0.19 : 0.14) * v, time); }
+  congaHigh(v: number, time: number) { this.drop(310 * 1.45, 310, 0.04, 0.14, 0.14 * v, time, true); }
+  congaLow(v: number, time: number) { this.drop(215 * 1.45, 215, 0.045, 0.16, 0.12 * v, time, true); }
+  /** Metallic Latin campana (cowbell) using dual detuned square harmonics. */
+  cowbell(v: number, time: number) {
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.setValueAtTime(760, time);
+    bp.Q.value = 3.2;
+    const amp = this.ctx.createGain();
+    amp.gain.setValueAtTime(0.085 * v, time);
+    amp.gain.exponentialRampToValueAtTime(QUIET, time + 0.11);
+    bp.connect(amp);
+    Tone.connect(amp, this.out);
+    const o1 = this.ctx.createOscillator();
+    const o2 = this.ctx.createOscillator();
+    o1.type = "square";
+    o2.type = "square";
+    o1.frequency.setValueAtTime(560, time);
+    o2.frequency.setValueAtTime(845, time);
+    o1.connect(bp);
+    o2.connect(bp);
+    o1.start(time);
+    o2.start(time);
+    o1.stop(time + 0.12);
+    o2.stop(time + 0.12);
+    o1.onended = () => amp.disconnect();
+  }
 }

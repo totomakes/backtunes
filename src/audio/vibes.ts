@@ -26,6 +26,8 @@ export interface Drums {
   guiro?: string;
   congaHigh?: string;
   congaLow?: string;
+  /** Cumbia cowbell (campana) accent on the beat. */
+  cowbell?: string;
   /** Short organ chords on the offbeats, the "chuck" of cumbia. Played on the chord, not by the dots. */
   chuck?: string;
 }
@@ -66,26 +68,29 @@ export const VIBES: Record<VibeId, Vibe> = {
     drums: STRAIGHT,
   },
   cumbia: {
-    // Classic cumbia: tonic, subdominant, the dominant seventh that pulls home, and home again.
-    // A minor pentatonic for the tunes; the E7 bar brings its own G sharp as a chord tone.
-    id: "cumbia", name: "Cumbia", bpm: 96, scale: [A, C, D, E, G], kit: "cumbia", calm: false, swing: 0.06, pump: 0,
+    // Classic Cumbia Sonidera / Colombiana: Am -> Dm -> G -> E7 turnaround at 96 BPM (matches private.bpm).
+    // A minor pentatonic for the tunes; E7 brings G sharp as a chord tone for the classic pull home.
+    id: "cumbia", name: "Cumbia", bpm: 96, scale: [A, C, D, E, G], kit: "cumbia", calm: false, swing: 0.08, pump: 0.1,
     chords: [
       { name: "Am", bass: [A, E], pad: [C, E, A], top: [A, E, C] },
       { name: "Dm", bass: [D, A], pad: [F, A, D], top: [D, A, F] },
+      { name: "G", bass: [G, D], pad: [B, D, G], top: [G, D, B] },
       { name: "E7", bass: [E, B], pad: [Gs, B, D], top: [E, B, D] },
-      { name: "Am(add9)", bass: [A, E], pad: [C, E, A], top: [A, E, B] },
     ],
     drums: {
-      kickPeak: 0.3,
-      // The bombo: one and three, with a soft push into three.
-      kick: "9.....4.9.......",
-      // The guacharaca: a long scrape on each beat, then two light short ones leading into the next.
-      guiro: "8.558.558.558.55",
-      // The llamador marks every offbeat, the pulse dancers step to.
-      congaHigh: "..7...5...7...5.",
-      // The tambor alegre answers once, leading back into the one.
-      congaLow: "..............6.",
-      chuck: "..8...6...8...6.",
+      kickPeak: 0.34,
+      // Authentic bombo bounce: 1, & of 2, 3, & of 4.
+      kick: "9.....5.9.....4.",
+      // Driving guacharaca / güiro: long scrape on each beat + crisp double-scrape into the next.
+      guiro: "9.679.679.679.67",
+      // Llamador marks every offbeat — the pulse dancers step to.
+      congaHigh: "..8...6...8...6.",
+      // Tambor alegre conversational answer leading back into the one.
+      congaLow: "..........5.6.8.",
+      // Campana (cowbell) steady quarter-note drive.
+      cowbell: "7...5...7...5...",
+      // Offbeat piano/organ montuno "chuck" on every upbeat.
+      chuck: "..9...8...9...8.",
     },
   },
   synthwave: {

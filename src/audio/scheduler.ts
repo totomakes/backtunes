@@ -49,8 +49,8 @@ interface Cell {
   voice: boolean;
 }
 
-/** A rhythm choice holds for this many loops before rotating, so the ear can catch it. */
-const HOLD = 2;
+/** Hold a rhythm choice for a full 4-bar chord cycle before rotating, so grooves feel intentional and steady. */
+const HOLD = 4;
 /** Extra hits per bar allowed for fresh taps. */
 const FRESH_EXTRA = 2;
 
