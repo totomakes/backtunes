@@ -22,7 +22,7 @@ const CLIP_TRIES = 4;
  *
  * It always plays, unless this person mutes it. `song` is undefined until the room is read.
  */
-export function useListen(song: Song | undefined, songTick: () => number | null, dots: Dot[]) {
+export function useListen(song: Song | undefined, songTick: () => number | null, dots: Dot[], soloOverride = false) {
   const engine = useRef<Engine | null>(null);
   const sound = useRef<Awaited<ReturnType<typeof loadSound>> | null>(null);
   const [ready, setReady] = useState(false);
@@ -145,13 +145,14 @@ export function useListen(song: Song | undefined, songTick: () => number | null,
     const e = engine.current;
     const now = score();
     if (!on || !e || !song || !now) return;
-    if (e.playing) e.keepUp(now);
+    // Skip server clock resync while solo-overriding a genre at a different BPM (avoids transport stop/start glitches!).
+    if (e.playing && !soloOverride) e.keepUp(now);
     const wait = song.tick - EARLY - now.tick;
-    if (wait <= 0) return e.setGenre(song.vibe);
+    if (soloOverride || wait <= 0) return e.setGenre(song.vibe);
     e.setGenre(song.from);
     const t = setTimeout(() => e.setGenre(song.vibe), wait * (15 / vibeOf(song.from).bpm) * 1000);
     return () => clearTimeout(t);
-  }, [song, on, score]);
+  }, [song, on, score, soloOverride]);
 
   // Fetch each sound once, so it is ready before the beam reaches it. Until then, or if its owner
   // recorded it before sounds were shared, its dot plays as a plain note.

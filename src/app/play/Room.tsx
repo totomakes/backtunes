@@ -87,7 +87,7 @@ export function Room() {
   const shown = useMemo(() => (placed < STARTERS.length ? [...STARTERS, ...others] : others), [others, placed]);
   const everyone = useMemo(() => [...shown, ...mine], [shown, mine]);
   const leaving = useMemo(() => new Set(state?.fading ?? []), [state?.fading]);
-  const listen = useListen(song, songTick, everyone);
+  const listen = useListen(song, songTick, everyone, !!activeSoloVibe);
   const { position } = listen;
   // The music stops if the phone sleeps, so the screen stays on while it plays.
   useWakeLock(listen.on);

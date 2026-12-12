@@ -586,8 +586,8 @@ export class Engine {
     if (d.chuck) {
       const chord = this.pitches[this.chordOf(bar)];
       const kit = KITS[this.vibe.kit];
-      const level = (playerPadDots ? 0.16 : 0.34) * d.chuck * KIT_LEVEL[this.vibe.kit];
-      for (const row of [3, 4, 5]) playNote(this.ctx, this.drums, kit.pad, midiToHz(chord[row]), level, time, 0.55);
+      const level = (playerPadDots ? 0.16 : 0.36) * d.chuck * KIT_LEVEL[this.vibe.kit];
+      for (const row of [3, 4]) playNote(this.ctx, this.drums, kit.pad, midiToHz(chord[row]), level, time, 0.55);
     }
   }
 
