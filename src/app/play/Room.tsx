@@ -183,7 +183,7 @@ export function Room() {
   const clearButton = <ClearVote poll={state} empty={!placed} onVote={() => void cast("clear")} />;
 
   return (
-    <main className="relative grid h-[calc(100dvh-var(--banner,0px))] grid-cols-1 grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden md:grid-cols-[minmax(0,1fr)_clamp(12rem,22vw,22rem)] md:grid-rows-[minmax(0,1fr)_auto]">
+    <main className="relative grid h-dvh grid-cols-1 grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden md:grid-cols-[minmax(0,1fr)_clamp(12rem,22vw,22rem)] md:grid-rows-[minmax(0,1fr)_auto]">
       {listen.needsTap && (
         // The tap itself turns the sound on (useListen hears every tap). This stops it from also placing a dot.
         <button className="absolute inset-0 z-20 grid cursor-pointer place-items-center bg-ink/80">

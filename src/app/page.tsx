@@ -9,6 +9,7 @@ import { vibeOf } from "@/audio/vibes";
 import { Field } from "@/board/Field";
 import { Dancer } from "@/components/Dancer";
 import { HomeLogo, XLink } from "@/components/Logo";
+import { MAINTENANCE, showMaintenance } from "@/components/Maintenance";
 import { useLiveSession } from "@/lib/useLiveSession";
 
 /** A silent sample crowd, shown when nobody is playing. Same spots on every visit. */
@@ -53,7 +54,16 @@ export default function Home() {
             Everyone taps dots on their phone. Math and chords turn all of it into smooth background music, so nobody can hit a wrong note.
           </p>
           <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3">
-            <Link className="btn btn-main min-h-14 px-8 text-lg" href="/play">Join and play</Link>
+            {MAINTENANCE ? (
+              // Crossed out while the room is paused. A tap brings the notice back.
+              <button type="button" onClick={showMaintenance} aria-label="Join and play, paused for maintenance"
+                className="btn btn-main relative min-h-14 cursor-not-allowed px-8 text-lg opacity-60 hover:bg-cream">
+                <span className="line-through decoration-live decoration-[3px]">Join and play</span>
+                <span className="absolute -top-2 -right-2 rotate-6 rounded-full bg-live px-2 py-0.5 text-xs font-bold text-ink">Paused</span>
+              </button>
+            ) : (
+              <Link className="btn btn-main min-h-14 px-8 text-lg" href="/play">Join and play</Link>
+            )}
             {!!live?.played && (
               <p className="text-muted"><strong className="text-2xl font-extrabold text-cream tabular-nums">{live.played.toLocaleString("en")}</strong> {live.played === 1 ? "person has" : "people have"} danced so far</p>
             )}
@@ -75,7 +85,7 @@ export default function Home() {
             <Dancer tick={tick} dots={live?.dots.length ?? 0} className="-mb-1 ml-auto w-16 shrink-0 self-end" />
           </div>
           <Field className="h-[42dvh] w-full overflow-hidden rounded-3xl lg:h-[72dvh]" dots={live ? live.dots : live === null ? demo : []} beam={beam}
-            onTap={live ? () => router.push("/play") : undefined}
+            onTap={MAINTENANCE ? showMaintenance : live ? () => router.push("/play") : undefined}
             label={live ? `The live session, with ${live.dots.length} dots. Tap to join.` : "Example canvas with dots lighting up as a beam passes"} />
         </div>
       </div>
