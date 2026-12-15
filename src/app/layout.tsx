@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Bricolage_Grotesque } from "next/font/google";
 import "./globals.css";
+import { MAINTENANCE, Maintenance } from "@/components/Maintenance";
 
 const bricolage = Bricolage_Grotesque({ variable: "--font-bricolage", subsets: ["latin"] });
 
@@ -20,8 +21,8 @@ export const viewport: Viewport = { themeColor: "#0e1513", width: "device-width"
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={bricolage.variable}>
-      <body>{children}</body>
+    <html lang="en" className={bricolage.variable} style={MAINTENANCE ? ({ "--banner": "2.5rem" } as React.CSSProperties) : undefined}>
+      <body><Maintenance />{children}</body>
     </html>
   );
 }
