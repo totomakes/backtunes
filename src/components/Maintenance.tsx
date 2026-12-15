@@ -53,7 +53,7 @@ export function Maintenance() {
         </span>
         <h2 id="maintenance-title" className="relative mt-4 text-3xl font-extrabold leading-[1.05] sm:text-4xl text-balance">The band is on a break</h2>
         <p id="maintenance-text" className="relative mt-3 text-base text-muted text-pretty sm:mt-4 sm:text-lg">
-          Supabase, the database behind the room, is under maintenance. Taps can&apos;t reach the room right now, so we paused it. We&apos;ll be back soon.
+          We&apos;re doing some maintenance on the room&apos;s Supabase features, so the room is paused for now. We&apos;ll be back soon.
         </p>
         <div aria-hidden className="relative mt-5 flex justify-center gap-2 sm:mt-6">
           {["bg-bass", "bg-pad", "bg-lead", "bg-sparkle"].map((c, i) => (

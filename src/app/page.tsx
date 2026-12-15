@@ -56,7 +56,7 @@ export default function Home() {
           <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3">
             {MAINTENANCE ? (
               // Crossed out while the room is paused. A tap brings the notice back.
-              <button type="button" onClick={showMaintenance} aria-label="Join and play, paused for maintenance"
+              <button type="button" onClick={showMaintenance} aria-label="Join and play, paused while we do maintenance"
                 className="btn btn-main relative min-h-14 cursor-not-allowed px-8 text-lg opacity-60 hover:bg-cream">
                 <span className="line-through decoration-live decoration-[3px]">Join and play</span>
                 <span className="absolute -top-2 -right-2 rotate-6 rounded-full bg-live px-2 py-0.5 text-xs font-bold text-ink">Paused</span>
