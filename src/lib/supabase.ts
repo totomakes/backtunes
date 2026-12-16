@@ -33,3 +33,12 @@ export function ensureUser(): Promise<string> {
   });
   return signingIn;
 }
+
+/**
+ * Forgets this device's saved guest, so the next ensureUser() signs in as a new one. For a saved
+ * identity the server no longer accepts, as after maintenance on the project.
+ */
+export async function forgetUser() {
+  signingIn = null;
+  await db().auth.signOut({ scope: "local" }).catch(() => {});
+}

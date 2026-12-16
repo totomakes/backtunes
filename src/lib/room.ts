@@ -44,6 +44,10 @@ export async function joinRoom(): Promise<{ room: Room; number: number }> {
   return { room: data[0].room, number: data[0].player_number };
 }
 
+/** A failure that a fresh guest identity will not fix: no connection, a rate limit, or being removed. */
+export const outOfOurHands = (e: unknown) =>
+  /REMOVED_FROM_ROOM|rate limit|fetch|network|load failed/i.test(e instanceof Error ? e.message : String((e as { message?: string })?.message ?? e));
+
 /** Guests often join on a bad connection. Say what went wrong and what to do. */
 export function explain(e: unknown): string {
   const m = e instanceof Error ? e.message : String((e as { message?: string })?.message ?? e);

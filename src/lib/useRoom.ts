@@ -7,8 +7,8 @@ import type { Dot } from "@/audio/types";
 import { vibeOf } from "@/audio/vibes";
 import { annotate, lastLine, log } from "./console";
 import { CURSOR_MS, LIVE_CURSORS, cursorPace, pack, unpack, type Cursor, type PackedCursor } from "./cursors";
-import { explain, joinRoom, unpackDot, type Room, type RoomState } from "./room";
-import { db, ensureUser } from "./supabase";
+import { explain, joinRoom, outOfOurHands, unpackDot, type Room, type RoomState } from "./room";
+import { db, ensureUser, forgetUser } from "./supabase";
 
 /** How often each device reads the room. Slower in a crowd, to go easy on the database. */
 const paceFor = (people: number) => Math.max(4000, people * 120);
@@ -98,8 +98,20 @@ export function useRoom(onDots: (mine: Dot[]) => void) {
     let timer: ReturnType<typeof setTimeout>;
     let ch: RealtimeChannel | null = null;
     (async () => {
-      const id = await ensureUser();
-      const joined = await joinRoom();
+      let id: string;
+      let joined: Awaited<ReturnType<typeof joinRoom>>;
+      try {
+        id = await ensureUser();
+        joined = await joinRoom();
+      } catch (e) {
+        // A guest saved on this device can stop being valid (after maintenance on the project, say).
+        // Start again as a new guest, once, unless the problem is the connection.
+        if (outOfOurHands(e)) throw e;
+        console.warn("Joining failed, trying again as a new guest:", e);
+        await forgetUser();
+        id = await ensureUser();
+        joined = await joinRoom();
+      }
       if (off) return;
       const roomId = joined.room.id;
       setRoom(joined.room);
@@ -142,7 +154,10 @@ export function useRoom(onDots: (mine: Dot[]) => void) {
           log({ kind: "realtime", dir: "", text: `peers channel ${s.toLowerCase().replace("_", " ")}`, ok: s === "SUBSCRIBED" || s === "CLOSED" });
         });
       await look();
-    })().catch((e) => !off && setError(explain(e)));
+    })().catch((e) => {
+      console.error("Could not join the room:", e);
+      if (!off) setError(explain(e));
+    });
     const back = () => { if (!document.hidden) lookNow.current(); };
     document.addEventListener("visibilitychange", back);
     window.addEventListener("online", back);
