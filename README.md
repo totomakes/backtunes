@@ -128,8 +128,9 @@ host checks they feed now always say no.
   screens so they dim first.
 - **The clock of a dot** (trigger `stamp_moved`). `moved_at` is set by the database when a dot is placed or moved, so a
   phone cannot keep its own dots young.
-- **Votes** (`private.vote_board`, `settle`). A genre needs half the people here, then one vote fewer every 30 seconds
-  it waits, down to 1. Most votes win, then the oldest. At most one change every 90 seconds. Clear all needs half the
+- **Votes** (`private.vote_board`, `settle`). A genre needs half the people here, then one vote fewer every 12 seconds
+  it waits, down to 1. Most votes win, then the oldest. No cooldown: a winner plays as soon as the change before it has
+  landed on its bar line. Alone, it switches on the next bar. Clear all needs half the
   room, and a vote to clear is forgotten after 2 minutes. Only people seen in the last 100 seconds count, so someone
   leaving can tip a vote.
 - **The song's clock** (`private.song_now`, `private.bpm`). A genre change is placed on a bar line at least 4 seconds
@@ -176,7 +177,7 @@ client's own requests (no secret keys), so other people's actions show up as cha
   redoes the last one, and checks about 60 rules: votes, the tide, the full room, who may read and change what.
 - Before a change that touches data on the live project, the tables it affects are copied into a `backup_<date>_<name>`
   schema with row level security on and no access for the app.
-- The numbers above (150, 50, 25, 2 and 5 minutes, 30 and 90 seconds) are each in one place in the SQL.
+- The numbers above (150, 50, 25, 2 and 5 minutes, 12 seconds) are each in one place in the SQL.
 
 ## Run it locally
 

@@ -86,19 +86,19 @@ begin
   perform pg_temp.t('votes of people who left do not count', room_state(r)->'votes' = '{}', room_state(r)::text);
   update players set last_seen = now(); delete from votes;
 
-  -- Patient genre votes: the bar drops by one every 30 seconds a vote waits.
+  -- Patient genre votes: the bar drops by one every 12 seconds a vote waits. No cooldown between changes.
   perform pg_temp.age(r);
   perform pg_temp.be(1); j := vote(r, 'synthwave');
   perform pg_temp.t('a lone vote waits', j->'song'->>'vibe' <> 'synthwave' and (j->'needs'->>'synthwave')::int = 3, j::text);
-  perform pg_temp.t('and says when it will pass', (j->'due'->>'synthwave')::numeric between extract(epoch from now() + interval '59 seconds') * 1000 and extract(epoch from now() + interval '61 seconds') * 1000, j->>'due');
-  update votes set voted_at = now() - interval '31 seconds'; j := room_state(r);
-  perform pg_temp.t('after 30 seconds it needs one fewer', (j->'needs'->>'synthwave')::int = 2 and j->'song'->>'vibe' <> 'synthwave', j::text);
-  update votes set voted_at = now() - interval '61 seconds'; j := room_state(r);
-  perform pg_temp.t('after a minute a lone vote wins', j->'song'->>'vibe' = 'synthwave', j::text);
+  perform pg_temp.t('and says when it will pass', (j->'due'->>'synthwave')::numeric between extract(epoch from now() + interval '23 seconds') * 1000 and extract(epoch from now() + interval '25 seconds') * 1000, j->>'due');
+  update votes set voted_at = now() - interval '13 seconds'; j := room_state(r);
+  perform pg_temp.t('after 12 seconds it needs one fewer', (j->'needs'->>'synthwave')::int = 2 and j->'song'->>'vibe' <> 'synthwave', j::text);
+  update votes set voted_at = now() - interval '25 seconds'; j := room_state(r);
+  perform pg_temp.t('after 24 seconds a lone vote wins', j->'song'->>'vibe' = 'synthwave', j::text);
   for i in 1..3 loop perform pg_temp.be(i); j := vote(r, 'lofi'); end loop;
-  perform pg_temp.t('the next change waits 90 seconds', j->'song'->>'vibe' = 'synthwave' and j->'votes'->>'lofi' = '3', j::text);
-  update rooms set song_at = now() - interval '91 seconds' where id = r; j := room_state(r);
-  perform pg_temp.t('then goes ahead', j->'song'->>'vibe' = 'lofi', j::text);
+  perform pg_temp.t('the next change waits only for the last one to land', j->'song'->>'vibe' = 'synthwave' and j->'votes'->>'lofi' = '3', j::text);
+  update rooms set song_at = now() - interval '1 second' where id = r; j := room_state(r);
+  perform pg_temp.t('then goes ahead at once', j->'song'->>'vibe' = 'lofi', j::text);
   perform pg_temp.age(r);
   perform pg_temp.be(1); perform vote(r, 'house'); perform pg_temp.be(2); perform vote(r, 'cumbia'); perform pg_temp.be(3); perform vote(r, 'cumbia');
   update votes set voted_at = now() - interval '61 seconds'; j := room_state(r);

@@ -1,6 +1,8 @@
--- Faster genre switching:
---   - Solo playing (<= 1 person): ZERO cooldown and switches on the very next bar!
---   - Crowd (> 1 person): 20s cooldown between changes and 12s vote-threshold decay.
+-- Faster genre switching, with no cooldown between changes:
+--   - A winning genre plays as soon as the change before it has landed (it starts on a bar line).
+--   - Alone, it switches on the very next bar. In a crowd, on a bar at least 4 seconds ahead,
+--     so every device hears in time and changes together.
+--   - A genre vote needs one vote fewer every 12 seconds it waits.
 
 create or replace function private.vote_board(room uuid)
 returns table (topic text, choice text, votes int, since timestamptz, need int, due timestamptz)
@@ -16,9 +18,9 @@ language sql stable security definer set search_path = '' as $$
     case when l.topic = 'clear' then greatest(1, ceil(h.n / 2.0)::int)
          else greatest(1, ceil(h.n / 2.0)::int - floor(extract(epoch from now() - l.since) / 12)::int) end,
     case when l.topic = 'clear' then null
-         when h.n <= 1 then now()
+         when h.n <= 1 then greatest(now(), r.song_at)
          else greatest(l.since + make_interval(secs => 12 * greatest(0, ceil(h.n / 2.0)::int - l.votes)),
-                       r.song_at + interval '20 seconds') end
+                       r.song_at) end
   from live l, here h, public.rooms r where r.id = room;
 $$;
 
@@ -41,8 +43,8 @@ begin
     update public.rooms set thinning = false, cleared_at = now() where id = room;
   end if;
 
-  -- Solo playing: zero delay between genre changes. Crowd: 20s cooldown between changes.
-  if people > 1 and now() < r.song_at + interval '20 seconds' then return; end if;
+  -- No cooldown: only wait until the change before has landed, so two never overlap.
+  if now() < r.song_at then return; end if;
   select b.choice into winner from private.vote_board(room) b
   where b.topic = 'genre' and b.votes >= b.need and b.choice <> r.vibe order by b.votes desc, b.since limit 1;
   if winner is null then return; end if;
