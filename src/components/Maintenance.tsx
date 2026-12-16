@@ -10,7 +10,7 @@ import { Dancer } from "@/components/Dancer";
  * take it down. On the home page the notice can be closed, and the crossed-out join button opens it
  * again. Anywhere else (the room, where QR codes land) it stays up and leads home.
  */
-export const MAINTENANCE = true;
+export const MAINTENANCE = false;
 
 /** Ask the notice to open, from anywhere on the page. */
 export const showMaintenance = () => window.dispatchEvent(new Event("maintenance"));
