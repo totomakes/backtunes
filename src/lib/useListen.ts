@@ -22,12 +22,18 @@ const CLIP_TRIES = 4;
  *
  * It always plays, unless this person mutes it. `song` is undefined until the room is read.
  */
+/** Where this device keeps its volume. */
+const VOLUME_KEY = "backtunes-volume";
+
 export function useListen(song: Song | undefined, songTick: () => number | null, dots: Dot[]) {
   const engine = useRef<Engine | null>(null);
   const sound = useRef<Awaited<ReturnType<typeof loadSound>> | null>(null);
   const [ready, setReady] = useState(false);
   const [on, setOn] = useState(false);
   const [muted, setMuted] = useState(false);
+  /** This device's volume, 0 to 1, remembered between visits. */
+  const [volume, setVolumeState] = useState(1);
+  const loud = useRef(1);
   /** The browser refused to start without a tap. */
   const [blocked, setBlocked] = useState(false);
   const [take, setTake] = useState<TakeProgress | null>(null);
@@ -80,6 +86,7 @@ export function useListen(song: Song | undefined, songTick: () => number | null,
     if (song && now) e.setGenre(now.tick < song.tick ? song.from : song.vibe);
     e.setDots(dots);
     e.mute(silent.current);
+    e.setVolume(loud.current);
     void e.start(now);
     setOn(true);
     setBlocked(false);
@@ -132,11 +139,34 @@ export function useListen(song: Song | undefined, songTick: () => number | null,
     return () => document.removeEventListener("visibilitychange", back);
   }, []);
 
+  useEffect(() => {
+    const kept = localStorage.getItem(VOLUME_KEY);
+    if (kept !== null && Number.isFinite(Number(kept))) {
+      loud.current = Math.min(1, Math.max(0, Number(kept)));
+      setVolumeState(loud.current);
+    }
+  }, []);
+
+  /** Moving the slider also unmutes: someone turning it up wants to hear it. */
+  const setVolume = useCallback((level: number) => {
+    loud.current = Math.min(1, Math.max(0, level));
+    setVolumeState(loud.current);
+    engine.current?.setVolume(loud.current);
+    localStorage.setItem(VOLUME_KEY, String(loud.current));
+    if (silent.current && loud.current > 0) {
+      silent.current = false;
+      setMuted(false);
+      engine.current?.mute(false);
+    }
+  }, []);
+
   const toggleMute = useCallback(() => {
+    // With the slider down to nothing, the speaker brings the sound back at half.
+    if (loud.current === 0) return setVolume(0.5);
     silent.current = !silent.current;
     setMuted(silent.current);
     engine.current?.mute(silent.current);
-  }, []);
+  }, [setVolume]);
 
   useEffect(() => { if (on) engine.current?.setDots(ordered); }, [ordered, on]);
 
@@ -198,5 +228,5 @@ export function useListen(song: Song | undefined, songTick: () => number | null,
   /** Where the song is on this device, as heard, or null while it is silent. */
   const position = useCallback(() => engine.current?.position()?.tick ?? null, []);
 
-  return { on, muted, toggleMute, hold, release, position, hits, energy, needsTap: blocked && !on, take, saved, problem, record, finishTake, cancelTake };
+  return { on, muted, toggleMute, volume, setVolume, hold, release, position, hits, energy, needsTap: blocked && !on, take, saved, problem, record, finishTake, cancelTake };
 }

@@ -218,13 +218,22 @@ export function Room() {
           cursors={readCursors} onCursor={point} onTap={put} onDraw={drawn} onTapDot={my.remove} onMove={my.move}
           label={`Open field with ${placed} dots. You have ${mine.length} of ${limit}. Tap anywhere to add one, or ${touch ? "hold, then drag" : "drag"} to draw a line of them.`} />
         {dropping && <p className="pointer-events-none absolute inset-3 grid place-items-center rounded-3xl border-2 border-dashed border-cream bg-ink/70 text-xl font-bold">Drop your sound here</p>}
-        <button onClick={listen.toggleMute} aria-pressed={listen.muted} aria-label={listen.muted ? "Turn sound on" : "Mute"}
-          className="absolute right-3 top-3 grid size-12 cursor-pointer place-items-center rounded-full border border-line bg-ink/70 text-cream">
-          <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-            <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor" />
-            {listen.muted ? <path d="m16 9.5 5 5m0-5-5 5" /> : <path d="M15.5 9a4.2 4.2 0 0 1 0 6M18.5 6.5a7.8 7.8 0 0 1 0 11" />}
-          </svg>
-        </button>
+        {/* Volume: the slider sets this device's level, the speaker mutes. Silent at zero shows as muted. */}
+        <div className="absolute right-3 top-3 z-10 flex items-center rounded-full border border-line bg-ink/70 pl-2.5 backdrop-blur-sm sm:gap-1 sm:pl-3">
+          <input type="range" min={0} max={1} step={0.01} value={listen.muted ? 0 : listen.volume}
+            onChange={(e) => listen.setVolume(Number(e.target.value))} aria-label="Volume"
+            aria-valuetext={`${Math.round((listen.muted ? 0 : listen.volume) * 100)}%`}
+            className="h-12 w-14 cursor-pointer accent-cream min-[400px]:w-20 sm:w-28" />
+          <button onClick={listen.toggleMute} aria-pressed={listen.muted || listen.volume === 0} aria-label={listen.muted ? "Turn sound on" : "Mute"}
+            className="grid size-12 shrink-0 cursor-pointer place-items-center rounded-full text-cream">
+            <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor" />
+              {listen.muted || listen.volume === 0 ? <path d="m16 9.5 5 5m0-5-5 5" />
+                : listen.volume < 0.5 ? <path d="M15.5 9a4.2 4.2 0 0 1 0 6" />
+                : <path d="M15.5 9a4.2 4.2 0 0 1 0 6M18.5 6.5a7.8 7.8 0 0 1 0 11" />}
+            </svg>
+          </button>
+        </div>
         {!more && (showConsole ? <Console onClose={() => setShowConsole(false)} /> : !narrow && <ConsoleLine onOpen={() => setShowConsole(true)} />)}
         {more && (
           <section role="dialog" aria-label="More" className="absolute inset-x-3 bottom-3 z-10 max-h-[calc(100%-1.5rem)] overflow-y-auto rounded-3xl border border-line bg-ink/95 p-4 md:hidden">

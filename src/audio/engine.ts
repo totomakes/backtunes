@@ -273,6 +273,12 @@ export class Engine {
     this.ctx.destination.mute = on;
   }
 
+  /** This device's loudness, 0 to 1, squared so the slider feels even to the ear. Like mute, it leaves a take as recorded. */
+  setVolume(level: number) {
+    const v = Math.min(1, Math.max(0, level));
+    this.ctx.destination.volume.rampTo(v === 0 ? -Infinity : Tone.gainToDb(v * v), 0.05);
+  }
+
   /** The clip sung on a note, made once and kept. */
   private sungOn(clip: Clip, midi: number): Tone.ToneAudioBuffer {
     let take = clip.takes.get(midi);
